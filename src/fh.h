@@ -27,15 +27,24 @@
 #define FH_OS_BSD
 #endif
 #if defined(__APPLE__)
+/* TARGET_OS_IPHONE covers iPhone and iPad (and Apple's other UIKit
+ * platforms), on a device or in the Simulator. Those are Unix too, but an
+ * app there may not start other programs: see os_command(). */
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#define FH_OS "iOS"
+#define FH_OS_IOS
+#else
 #define FH_OS "macOS"
 #define FH_OS_MAC
+#endif
 #endif
 #ifndef FH_OS
 #define FH_OS "unknown"
 #define FH_OS_UNKNOWN
 #endif
 
-#if defined(FH_OS_BSD) || defined(FH_OS_MAC) || defined(FH_OS_LINUX)
+#if defined(FH_OS_BSD) || defined(FH_OS_MAC) || defined(FH_OS_LINUX) || defined(FH_OS_IOS)
 #define FH_OS_UNIX
 #endif
 
