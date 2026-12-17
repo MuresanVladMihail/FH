@@ -27,6 +27,15 @@ variables:
   builtin_string: 'string_char|string_ends_with|string_find|string_format|string_join|string_lower|string_match|string_rep|string_reverse|string_slice|string_split|string_starts_with|string_substr|string_trim|string_upper'
   builtin: '{{builtin_core}}|{{builtin_gc}}|{{builtin_io}}|{{builtin_json}}|{{builtin_math}}|{{builtin_os}}|{{builtin_string}}'
 
+  # Fields of the std namespaces (fh_add_std_namespaces() in src/c_funcs.c):
+  # math.sin is math_sin, io.tar.open is io_tar_open.
+  ns_math: 'abs|acos|asin|atan|atan2|bcrypt_gen_salt|bcrypt_hashpw|ceil|clamp|cos|cosh|deg|exp|floor|flt_epsilon|fmod|frexp|huge|ldexp|log|log10|max|maxval|md5|min|modf|pi|pow|rad|random|randomseed|sin|sinh|sqrt|tan|tanh'
+  ns_io: 'close|filetype|mkdir|open|read|remove|rename|scan_line|seek|write'
+  ns_string: 'char|ends_with|find|format|join|lower|match|rep|reverse|slice|split|starts_with|substr|trim|upper'
+  ns_os: 'clock|command|difftime|getOS|getenv|localtime|monotonic|time'
+  ns_json: 'parse|stringify'
+  ns_io_tar: 'close|list|open|read|write_data|write_finalize|write_header'
+
   # Single-line string literals, used only in lookaheads (map keys).
   dq_literal: '"(?:[^"\\]|\\.)*"'
   sq_literal: "'(?:[^'\\\\]|\\\\.)*'"
@@ -49,6 +58,7 @@ contexts:
     - include: strings
     - include: numbers
     - include: constants
+    - include: builtin-namespaces
     - include: builtin-functions
     - include: function-call
     - include: member-access
@@ -233,6 +243,40 @@ contexts:
       scope: variable.function.fh
 
 ###[ VARIABLES & MEMBERS ]#####################################################
+
+  builtin-namespaces:
+    - match: '\b(io)\s*(\.)\s*(tar)\s*(\.)\s*({{ns_io_tar}})\b'
+      captures:
+        1: support.module.fh
+        2: punctuation.accessor.fh
+        3: support.module.fh
+        4: punctuation.accessor.fh
+        5: support.function.builtin.fh
+    - match: '\b(math)\s*(\.)\s*({{ns_math}})\b'
+      captures:
+        1: support.module.fh
+        2: punctuation.accessor.fh
+        3: support.function.builtin.fh
+    - match: '\b(io)\s*(\.)\s*({{ns_io}})\b'
+      captures:
+        1: support.module.fh
+        2: punctuation.accessor.fh
+        3: support.function.builtin.fh
+    - match: '\b(string)\s*(\.)\s*({{ns_string}})\b'
+      captures:
+        1: support.module.fh
+        2: punctuation.accessor.fh
+        3: support.function.builtin.fh
+    - match: '\b(os)\s*(\.)\s*({{ns_os}})\b'
+      captures:
+        1: support.module.fh
+        2: punctuation.accessor.fh
+        3: support.function.builtin.fh
+    - match: '\b(json)\s*(\.)\s*({{ns_json}})\b'
+      captures:
+        1: support.module.fh
+        2: punctuation.accessor.fh
+        3: support.function.builtin.fh
 
   builtin-functions:
     - match: '\b(?:{{builtin}})\b'

@@ -1,0 +1,24 @@
+#-
+Scripts written before the namespaces existed may already declare a global
+or a function named math, io, string, os or json. The script's declaration
+takes the name over; the flat functions keep working.
+-#
+
+let string = "mine";
+
+fn json(x) {
+    return x * 2;
+}
+
+fn main() {
+    assert(string == "mine");
+    assert(json(3) == 6);
+
+    assert(string_upper("a") == "A");
+    assert(json_parse("[7]")[0] == 7);
+
+    # Namespaces nobody declared over are still there.
+    assert(math.abs(-2) == 2);
+    assert(os.getOS == os_getOS);
+    print("ok\n");
+}

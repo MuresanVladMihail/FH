@@ -546,12 +546,51 @@ A few conventions that keep this readable:
 
 ## 2. Standard library reference
 
-Everything below is a global function, callable directly from any script
-— there are no namespaces/modules, just naming conventions (`string_*`,
-`math_*`, `io_*`, `os_*`, `json_*`). Parameter types are as accepted by
-the C implementation in `src/c_funcs.c`; passing the wrong type raises a
-script error rather than crashing (per `CLAUDE.md`'s binding-safety rules
-for anyone extending this file).
+Everything below is a global function, callable directly from any script.
+Parameter types are as accepted by the C implementation in
+`src/c_funcs.c`; passing the wrong type raises a script error rather than
+crashing (per `CLAUDE.md`'s binding-safety rules for anyone extending this
+file).
+
+### Namespaces
+
+The prefixed families are also maps named after their prefix, so each
+function has two spellings:
+
+| Flat name | Namespaced |
+|---|---|
+| `math_sin(x)` | `math.sin(x)` |
+| `string_split(s, sep)` | `string.split(s, sep)` |
+| `io_open(path, mode)` | `io.open(path, mode)` |
+| `io_tar_open(path)` | `io.tar.open(path)` |
+| `os_time()` | `os.time()` |
+| `json_parse(s)` | `json.parse(s)` |
+
+Both spellings call the same C function (`math.sin == math_sin` is true),
+and the tables below list the flat names. The namespaces are `math`, `io`
+(with `io.tar` for `io_tar_*`), `string`, `os` and `json`. The `gc_*`
+functions have no namespace, because `gc` is already a function. Language
+functions such as `print`, `len` and `type` stay global.
+
+The namespaces are ordinary maps. A script can read them, pass them around
+or add its own entries (`math.lerp = fn(a, b, t) { ... };`).
+
+A namespaced call looks the function up in the map on every call, so it
+costs more than a flat call. In a hot loop, copy the function to a local
+first; the local call then costs the same as the flat name:
+
+```
+let sin = math.sin;
+for (let i = 0; i < n; i++) {
+    total = total + sin(i);
+}
+```
+
+A local variable named `string` or `os` hides the namespace inside its
+scope, like any other local. A script that declares a global variable or a
+function with a namespace's name (`let json = ...;`, `fn string(s) {...}`)
+takes the name over, as it could before the namespaces existed. The flat
+names keep working either way.
 
 ### 2.1 Language intrinsics (not in the `fh_std_c_funcs` table)
 

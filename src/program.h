@@ -42,6 +42,7 @@ struct fh_program {
     size_t gc_collect_at;    // minimum bytes between collections (user-settable)
     bool gc_isPaused;
     bool gc_running;         // guards against a collection inside a collection
+    unsigned std_namespaces_claimed; // std namespaces a script declared over
     int alive_objects;
     struct fh_value null_value;
     struct fh_parser parser;

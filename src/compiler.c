@@ -3069,6 +3069,9 @@ int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
             goto err;
         }
 
+        // A script's own global may take over a std namespace name.
+        fh_claim_std_namespace(c->prog, name);
+
         // Check if already exists
         if (fh_get_global_var(c->prog, name)) {
             fh_compiler_error(c, gv->loc, "global variable '%s' already exists", name);
@@ -3090,6 +3093,9 @@ int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
             goto err;
         if (fh_get_global_func_by_name(c->prog, name))
             return fh_compiler_error(c, f->loc, "function '%s' already exists", name);
+        // Globals resolve before functions, so a namespace map named like
+        // this function would hide it.
+        fh_claim_std_namespace(c->prog, name);
 
         struct fh_func_def *func_def = new_func_def(c, f->loc, name, f->func->data.func.n_params);
         if (!func_def) {

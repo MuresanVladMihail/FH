@@ -86,6 +86,7 @@ struct fh_program *fh_new_program(void) {
     prog->gc_collect_at = 1000000;
     prog->gc_isPaused = false;
     prog->gc_running = false;
+    prog->std_namespaces_claimed = 0;
     prog->alive_objects = 0;
     prog->objects = NULL;
     for (int i = 0; i < FH_NUM_POOL_CLASSES; i++)
@@ -102,6 +103,12 @@ struct fh_program *fh_new_program(void) {
 
     if (fh_add_c_funcs(prog, fh_std_c_funcs, fh_std_c_funcs_len) < 0)
         goto err;
+
+    // From here on the program owns heap objects; tear it down in full.
+    if (fh_add_std_namespaces(prog) < 0) {
+        fh_free_program(prog);
+        return NULL;
+    }
 
     fh_running = true;
     return prog;

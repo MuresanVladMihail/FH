@@ -62,6 +62,10 @@ struct fh_map;
 extern const struct fh_named_c_func fh_std_c_funcs[];
 extern const int fh_std_c_funcs_len;
 
+int fh_add_std_namespaces(struct fh_program *prog);
+
+void fh_claim_std_namespace(struct fh_program *prog, const char *name);
+
 uint32_t fh_hash(const void *data, size_t len);
 
 uint32_t fh_hash2(const void *data, size_t len, size_t cap);

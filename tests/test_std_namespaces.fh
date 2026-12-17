@@ -1,0 +1,87 @@
+#-
+The standard library is reachable two ways: the flat names (math_sin,
+string_split, io_tar_open) and the namespaces (math.sin, string.split,
+io.tar.open). A namespace field holds the same C function as the flat name.
+-#
+
+fn test_same_functions() {
+    assert(math.sin == math_sin);
+    assert(math.flt_epsilon == math_flt_epsilon);
+    assert(math.bcrypt_hashpw == math_bcrypt_hashpw);
+    assert(io.open == io_open);
+    assert(io.scan_line == io_scan_line);
+    assert(string.starts_with == string_starts_with);
+    assert(os.getOS == os_getOS);
+    assert(json.stringify == json_stringify);
+
+    # io_tar_* is grouped under io.tar
+    assert(type(io.tar) == "map");
+    assert(io.tar.open == io_tar_open);
+    assert(io.tar.read == io_tar_read);
+    assert(io.tar.list == io_tar_list);
+    assert(io.tar.write_header == io_tar_write_header);
+    assert(io.tar.write_data == io_tar_write_data);
+    assert(io.tar.write_finalize == io_tar_write_finalize);
+    assert(io.tar.close == io_tar_close);
+    assert(io.tar_open == null);
+}
+
+fn test_calls() {
+    assert(math.abs(-3) == 3);
+    assert(math.max(2, 9) == 9);
+    assert(math.floor(2.7) == 2);
+    assert(string.upper("fh") == "FH");
+    assert(string.join("-", "a", "b", "c") == "a-b-c");
+    assert(len(string.split("a,b,c", ",")) == 3);
+    assert(string.ends_with("script.fh", ".fh"));
+    assert(json.parse(json.stringify({"n": 4})).n == 4);
+    assert(type(os.time()) == type(os_time()));
+}
+
+fn test_core_functions_stay_flat() {
+    # Only math, io, string, os and json are namespaces. gc is a function.
+    assert(type(gc) == "cfunc");
+    assert(type(print) == "cfunc");
+}
+
+fn test_local_alias() {
+    let sqrt = math.sqrt;
+    assert(sqrt(16) == 4);
+}
+
+fn test_namespaces_are_maps() {
+    assert(type(math) == "map");
+    assert(type(string) == "map");
+
+    # A script may add its own helpers.
+    math.lerp = fn(a, b, t) { return a + (b - a) * t; };
+    assert(math.lerp(0, 10, 0.5) == 5);
+    delete(math, "lerp");
+    assert(math.lerp == null);
+}
+
+fn test_locals_shadow_namespaces() {
+    let string = "text";
+    assert(string == "text");
+    assert(string_upper(string) == "TEXT");
+}
+
+fn test_gc_keeps_namespaces() {
+    for (let i = 0; i < 20000; i++) {
+        let s = "x" + i;
+    }
+    gc();
+    assert(math.abs(-1) == 1);
+    assert(io.tar.close == io_tar_close);
+}
+
+fn main() {
+    test_same_functions();
+    test_calls();
+    test_core_functions_stay_flat();
+    test_local_alias();
+    test_namespaces_are_maps();
+    test_locals_shadow_namespaces();
+    test_gc_keeps_namespaces();
+    print("ok\n");
+}
