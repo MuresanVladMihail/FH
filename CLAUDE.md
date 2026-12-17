@@ -231,6 +231,7 @@ When modifying the VM:
 When adding built-in functions:
 - Implement in `src/c_funcs.c` with signature `int func(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args)`
 - Register via `fh_add_c_func()` or `fh_add_c_funcs()`
+- Document it in `docs/doc.mkd` section 2, then run `python3 tools/gen_editor_support.py`: it refreshes the built-in lists, completions and hover docs for every editor in `tools/` and repackages the VS Code extension. `--check` exits 1 when they are stale. It stops if a built-in has no row in `docs/doc.mkd`.
 - A function in `fh_std_c_funcs[]` whose name starts with `math_`, `io_`, `string_`, `os_` or `json_` is also exposed under that namespace (`math_sin` → `math.sin`, `io_tar_open` → `io.tar.open`) by `fh_add_std_namespaces()`. Keep the prefix and the flat name; the namespace field is derived from it.
 
 When working on bytecode:
