@@ -29,6 +29,12 @@ ifeq ($(OS), Windows_NT)
 	CC = x86_64-w64-mingw32-gcc
 endif 
 
+# A MinGW target, native (MSYS2) or cross-compiling (make CC=x86_64-w64-mingw32-gcc):
+# there is no libdl, LoadLibrary comes from kernel32.
+ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+	LIBS := $(filter-out -ldl,$(LIBS))
+endif
+
 OBJS = src/main.o
 OBJS += src/crypto/bcrypt.o src/crypto/mt19937.o src/crypto/mt19937-jump.o src/crypto/md5.o \
 		src/tar/microtar.o src/regex/re.o src/vec/vec.o src/map/map.o src/util.o src/input.o src/buffer.o src/stack.o src/symtab.o \
@@ -187,7 +193,7 @@ asan:
 	        fh
 
 clean:
-	rm -f fh src/*.o *~ src/lib/*.o src/map/*.o tests/dynamic_libraries/*.so
+	rm -f fh fh.exe src/*.o *~ src/lib/*.o src/map/*.o tests/dynamic_libraries/*.so
 
 .PHONY: $(TARGETS) build clean check test dump_exported_symbols dynamic_lib_test install uninstall
 

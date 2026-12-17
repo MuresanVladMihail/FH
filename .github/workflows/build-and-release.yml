@@ -110,6 +110,27 @@ jobs:
           name: fh-macos-${{ matrix.arch }}
           path: fh-macos-${{ matrix.arch }}
 
+  build-mingw:
+    name: Cross-build for Windows (MinGW-w64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install MinGW-w64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+
+      # The -Werror flags are what GCC 14 and later reject by default. MSYS2
+      # ships those compilers; Ubuntu 24.04's MinGW is still GCC 13.
+      - name: Build
+        run: >-
+          make TARGETS=release
+          CC="x86_64-w64-mingw32-gcc -Werror=implicit-function-declaration
+          -Werror=implicit-int -Werror=int-conversion
+          -Werror=incompatible-pointer-types"
+
   release:
     name: Create Release
     needs: [version, build-and-test, build-macos]

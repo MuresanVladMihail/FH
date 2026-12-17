@@ -534,7 +534,7 @@ void *fh_load_dynamic_library(const char *path, struct fh_program *prog) {
         return NULL;
     }
     vec_push(&fh_dynamic_libraries, handle);
-#elif FH_OS_WINDOWS
+#elif defined(FH_OS_WINDOWS)
     handle = LoadLibrary(path);
     if (!handle) {
         fprintf(stderr, "Failed to load: %s\n", path);

@@ -1334,8 +1334,11 @@ static int fn_io_filetype(struct fh_program *prog, struct fh_value *ret, struct 
 
 #if defined(WIN32) || defined(_WIN32)
     if (_access_s(path, 0) == 0) {
-        struct stat s;
-        _tstat(path, &s);
+        /* _stat with its own struct: _tstat is the wide _wstat in a UNICODE
+         * build, and with MinGW `struct stat` is not the type _stat takes,
+         * which GCC 14 and later reject. */
+        struct _stat s;
+        _stat(path, &s);
         if (s.st_mode & S_IFDIR) {
             *ret = fh_new_string(prog, "directory");
         } else if (s.st_mode & S_IFMT) {
