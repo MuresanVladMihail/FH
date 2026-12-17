@@ -3426,11 +3426,14 @@ static struct fh_map *std_namespace_child(struct fh_program *prog, struct fh_map
 int fh_add_std_namespaces(struct fh_program *prog) {
     const int pin_state = fh_get_pin_state(prog);
     struct fh_map *roots[ARRAY_SIZE(std_namespaces)];
+    struct fh_map *io = NULL;
 
     for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
         roots[i] = fh_make_map(prog, true);
         if (!roots[i])
             goto oom;
+        if (strcmp(std_namespaces[i], "io") == 0)
+            io = roots[i];
         struct fh_value val = { .type = FH_VAL_MAP, .data.obj = roots[i] };
         if (fh_add_global_var(prog, std_namespaces[i], &val) < 0)
             goto oom;
@@ -3455,7 +3458,7 @@ int fh_add_std_namespaces(struct fh_program *prog) {
 
         const char *field = sep + 1;
         // io_tar_* is a family of its own: io.tar.open, io.tar.read, ...
-        if (target == roots[1] && strncmp(field, "tar_", 4) == 0) {
+        if (target == io && strncmp(field, "tar_", 4) == 0) {
             target = std_namespace_child(prog, target, "tar");
             if (!target)
                 goto oom;
