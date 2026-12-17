@@ -85,7 +85,7 @@ The language follows a classic interpreter architecture:
 *Roots*, all in `mark_roots()`. Miss one and nothing goes wrong until much
 later, in unrelated code, on maybe one run in five — so treat this list as
 the invariant it is:
-- `global_funcs_map`, `global_vars_map`, `pinned_objs`, `c_vals`,
+- `global_funcs_map`, `global_vars_map`, `pinned_objs`, `c_roots`,
   `open_upvals`, and `vm.char_cache` (pinned at startup).
 - `prog->globals_init`, the compiled `<globals>` closure between compiling
   and running a chunk's initializers.
@@ -129,16 +129,22 @@ program's heap (kept alive for the process lifetime in
 too.
 
 *Writing a C function that allocates.* `fh_new_string`/`fh_new_array`/
-`fh_new_map` anchor what they build in `prog->c_vals`, which the VM releases
-on its next dispatch — the anchor is meant to last exactly one bytecode
-instruction. A C function that calls **back into the script**
-(`fh_call_vm_function`, as `pcall()` and `sort()` do) runs a nested
-`fh_run_vm`, and that loop dispatches. It only releases anchors added since
-*it* started (`c_vals_floor`), so values the outer C function had already
-built stay anchored; without that floor they are collected while it is still
-using them. If a C function instead holds a value across a callback in some
+`fh_new_map` push what they build onto `prog->c_roots`. `OPC_CALL` notes the
+length of `c_roots` before it calls a C function and cuts it back when the
+function returns, so those values stay reachable for exactly the duration of
+the call, including any script it calls back into (`pcall()`, `sort()`): a
+nested `fh_call_vm_function()` leaves `c_roots` alone. Only the outermost
+`fh_call_vm_function()`, the host's entry into the VM, clears it, after it
+has copied the arguments onto the VM stack. VM-internal string
+concatenation writes straight into a register and adds no root
+(`vm_string()`). If a C function holds a value past its own return in some
 other way, it is responsible for keeping it reachable itself
-(`fh_get_pin_state`/`fh_restore_pin_state`, or a VM stack slot).
+(`fh_get_pin_state`/`fh_restore_pin_state`, a global, or a VM stack slot).
+
+*C objects.* A `c_obj` may carry a method map (`methods`, filled by the
+host's `prog->c_obj_methods` hook when the object is created) and a
+`retained` value. Both are traced, and element access on a `c_obj` looks the
+key up in `methods`.
 
 **Type Hints & Optimizations** (`src/compiler.c`)
 - Compiler tracks type hints (H_INT, H_FLOAT, H_UNKNOWN) for registers
