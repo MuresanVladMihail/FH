@@ -1,0 +1,1263 @@
+{
+  "generated_by": "tools/gen_editor_support.py",
+  "namespaces": {
+    "math": {
+      "abs": "math_abs",
+      "acos": "math_acos",
+      "asin": "math_asin",
+      "atan": "math_atan",
+      "atan2": "math_atan2",
+      "bcrypt_gen_salt": "math_bcrypt_gen_salt",
+      "bcrypt_hashpw": "math_bcrypt_hashpw",
+      "ceil": "math_ceil",
+      "clamp": "math_clamp",
+      "cos": "math_cos",
+      "cosh": "math_cosh",
+      "deg": "math_deg",
+      "exp": "math_exp",
+      "floor": "math_floor",
+      "flt_epsilon": "math_flt_epsilon",
+      "fmod": "math_fmod",
+      "frexp": "math_frexp",
+      "huge": "math_huge",
+      "ldexp": "math_ldexp",
+      "log": "math_log",
+      "log10": "math_log10",
+      "max": "math_max",
+      "maxval": "math_maxval",
+      "md5": "math_md5",
+      "min": "math_min",
+      "modf": "math_modf",
+      "pi": "math_pi",
+      "pow": "math_pow",
+      "rad": "math_rad",
+      "random": "math_random",
+      "randomseed": "math_randomseed",
+      "sin": "math_sin",
+      "sinh": "math_sinh",
+      "sqrt": "math_sqrt",
+      "tan": "math_tan",
+      "tanh": "math_tanh"
+    },
+    "io": {
+      "close": "io_close",
+      "filetype": "io_filetype",
+      "mkdir": "io_mkdir",
+      "open": "io_open",
+      "read": "io_read",
+      "remove": "io_remove",
+      "rename": "io_rename",
+      "scan_line": "io_scan_line",
+      "seek": "io_seek",
+      "write": "io_write"
+    },
+    "string": {
+      "char": "string_char",
+      "ends_with": "string_ends_with",
+      "find": "string_find",
+      "format": "string_format",
+      "join": "string_join",
+      "lower": "string_lower",
+      "match": "string_match",
+      "rep": "string_rep",
+      "reverse": "string_reverse",
+      "slice": "string_slice",
+      "split": "string_split",
+      "starts_with": "string_starts_with",
+      "substr": "string_substr",
+      "trim": "string_trim",
+      "upper": "string_upper"
+    },
+    "os": {
+      "clock": "os_clock",
+      "command": "os_command",
+      "difftime": "os_difftime",
+      "getOS": "os_getOS",
+      "getenv": "os_getenv",
+      "localtime": "os_localtime",
+      "monotonic": "os_monotonic",
+      "time": "os_time"
+    },
+    "json": {
+      "parse": "json_parse",
+      "stringify": "json_stringify"
+    },
+    "io.tar": {
+      "close": "io_tar_close",
+      "list": "io_tar_list",
+      "open": "io_tar_open",
+      "read": "io_tar_read",
+      "write_data": "io_tar_write_data",
+      "write_finalize": "io_tar_write_finalize",
+      "write_header": "io_tar_write_header"
+    }
+  },
+  "functions": {
+    "append": {
+      "category": "core",
+      "signatures": [
+        "append(arr, val)"
+      ],
+      "doc": "Appends `val` to the end of array `arr` in place, and returns `arr`. Errors if `arr` isn't an array.",
+      "doc_html": "Appends <code>val</code> to the end of array <code>arr</code> in place, and returns <code>arr</code>. Errors if <code>arr</code> isn't an array."
+    },
+    "assert": {
+      "category": "core",
+      "signatures": [
+        "assert(cond[, msg])"
+      ],
+      "doc": "Raises an error if `cond` is falsy; `msg` is included in the error if given.",
+      "doc_html": "Raises an error if <code>cond</code> is falsy; <code>msg</code> is included in the error if given."
+    },
+    "contains_key": {
+      "category": "core",
+      "signatures": [
+        "contains_key(map, key)"
+      ],
+      "doc": "Returns `true`/`false` for whether `key` exists in `map`.",
+      "doc_html": "Returns <code>true</code>/<code>false</code> for whether <code>key</code> exists in <code>map</code>."
+    },
+    "delete": {
+      "category": "core",
+      "signatures": [
+        "delete(container, key_or_index)"
+      ],
+      "doc": "Removes an entry from an array (by index) or map (by key) and returns the removed value.",
+      "doc_html": "Removes an entry from an array (by index) or map (by key) and returns the removed value."
+    },
+    "docstring": {
+      "category": "core",
+      "signatures": [
+        "docstring(fn)"
+      ],
+      "doc": "Returns the docstring of a closure (`fn f() : \"doc\" {}`), or `\"\"` if it has none. Only works on closures.",
+      "doc_html": "Returns the docstring of a closure (<code>fn f() : \"doc\" {}</code>), or <code>\"\"</code> if it has none. Only works on closures."
+    },
+    "error": {
+      "category": "core",
+      "signatures": [
+        "error(x)"
+      ],
+      "doc": "Aborts the script with `x` as the message. A string is used as-is; any other value is rendered into one.",
+      "doc_html": "Aborts the script with <code>x</code> as the message. A string is used as-is; any other value is rendered into one."
+    },
+    "eval": {
+      "category": "core",
+      "signatures": [
+        "eval(code, fn_name)"
+      ],
+      "doc": "Compiles `code` (a string of FH source) in a fresh, sandboxed sub-program and calls its function `fn_name` with no arguments, returning its result. No values are passed from the calling program into the sandboxed code.",
+      "doc_html": "Compiles <code>code</code> (a string of FH source) in a fresh, sandboxed sub-program and calls its function <code>fn_name</code> with no arguments, returning its result. No values are passed from the calling program into the sandboxed code."
+    },
+    "gc": {
+      "category": "gc",
+      "signatures": [
+        "gc()"
+      ],
+      "doc": "Forces an immediate garbage collection.",
+      "doc_html": "Forces an immediate garbage collection."
+    },
+    "gc_frequency": {
+      "category": "gc",
+      "signatures": [
+        "gc_frequency(bytes)"
+      ],
+      "doc": "Sets the minimum bytes allocated between collections (default 1,000,000, accepts non-negative values). Automatic collection also waits for allocations to reach the size of the objects that survived the previous sweep.",
+      "doc_html": "Sets the minimum bytes allocated between collections (default 1,000,000, accepts non-negative values). Automatic collection also waits for allocations to reach the size of the objects that survived the previous sweep."
+    },
+    "gc_info": {
+      "category": "gc",
+      "signatures": [
+        "gc_info()"
+      ],
+      "doc": "Returns bytes in allocated GC objects, including inline string and closure data. Excludes separate array/map buffers, cached pool blocks and native resources.",
+      "doc_html": "Returns bytes in allocated GC objects, including inline string and closure data. Excludes separate array/map buffers, cached pool blocks and native resources."
+    },
+    "gc_pause": {
+      "category": "gc",
+      "signatures": [
+        "gc_pause(bool)"
+      ],
+      "doc": "Pauses (`true`) or resumes (`false`) collection, including explicit `gc()`. Allocations during a pause still count toward the next sweep.",
+      "doc_html": "Pauses (<code>true</code>) or resumes (<code>false</code>) collection, including explicit <code>gc()</code>. Allocations during a pause still count toward the next sweep."
+    },
+    "getproto": {
+      "category": "core",
+      "signatures": [
+        "getproto(map)"
+      ],
+      "doc": "The map's prototype, or `null`.",
+      "doc_html": "The map's prototype, or <code>null</code>."
+    },
+    "getversion": {
+      "category": "core",
+      "signatures": [
+        "getversion()"
+      ],
+      "doc": "Returns the FH version string (e.g. `\"1.0.rc6\"`).",
+      "doc_html": "Returns the FH version string (e.g. <code>\"1.0.rc6\"</code>)."
+    },
+    "has": {
+      "category": "core",
+      "signatures": [
+        "has(container, value)"
+      ],
+      "doc": "Searches an array or map for `value` (O(n)). Returns `[found_value, index]` if found, `false` otherwise.",
+      "doc_html": "Searches an array or map for <code>value</code> (O(n)). Returns <code>[found_value, index]</code> if found, <code>false</code> otherwise."
+    },
+    "io_close": {
+      "category": "io",
+      "signatures": [
+        "io_close(handle)"
+      ],
+      "doc": "Closes an open file handle.",
+      "doc_html": "Closes an open file handle.",
+      "namespaced": "io.close",
+      "namespaced_signatures": [
+        "io.close(handle)"
+      ]
+    },
+    "io_filetype": {
+      "category": "io",
+      "signatures": [
+        "io_filetype(path)"
+      ],
+      "doc": "Returns `\"file\"`, `\"directory\"`, `\"unknown\"`, or `null` if `path` doesn't exist.",
+      "doc_html": "Returns <code>\"file\"</code>, <code>\"directory\"</code>, <code>\"unknown\"</code>, or <code>null</code> if <code>path</code> doesn't exist.",
+      "namespaced": "io.filetype",
+      "namespaced_signatures": [
+        "io.filetype(path)"
+      ]
+    },
+    "io_mkdir": {
+      "category": "io",
+      "signatures": [
+        "io_mkdir(path)"
+      ],
+      "doc": "Creates a directory.",
+      "doc_html": "Creates a directory.",
+      "namespaced": "io.mkdir",
+      "namespaced_signatures": [
+        "io.mkdir(path)"
+      ]
+    },
+    "io_open": {
+      "category": "io",
+      "signatures": [
+        "io_open(path[, mode])"
+      ],
+      "doc": "Opens a file (`mode` defaults to `\"r\"`, same modes as C `fopen`). Returns an opaque IO handle (`c_obj`).",
+      "doc_html": "Opens a file (<code>mode</code> defaults to <code>\"r\"</code>, same modes as C <code>fopen</code>). Returns an opaque IO handle (<code>c_obj</code>).",
+      "namespaced": "io.open",
+      "namespaced_signatures": [
+        "io.open(path[, mode])"
+      ]
+    },
+    "io_read": {
+      "category": "io",
+      "signatures": [
+        "io_read()",
+        "io_read(handle)"
+      ],
+      "doc": "- `io_read()`: With no arguments, reads a line from stdin.\n- `io_read(handle)`: Reads the entire contents of an open file handle as a string.",
+      "doc_html": "<code>io_read()</code>: With no arguments, reads a line from stdin.<br><code>io_read(handle)</code>: Reads the entire contents of an open file handle as a string.",
+      "namespaced": "io.read",
+      "namespaced_signatures": [
+        "io.read()",
+        "io.read(handle)"
+      ]
+    },
+    "io_remove": {
+      "category": "io",
+      "signatures": [
+        "io_remove(path)"
+      ],
+      "doc": "Deletes a file.",
+      "doc_html": "Deletes a file.",
+      "namespaced": "io.remove",
+      "namespaced_signatures": [
+        "io.remove(path)"
+      ]
+    },
+    "io_rename": {
+      "category": "io",
+      "signatures": [
+        "io_rename(old, new)"
+      ],
+      "doc": "Renames a file.",
+      "doc_html": "Renames a file.",
+      "namespaced": "io.rename",
+      "namespaced_signatures": [
+        "io.rename(old, new)"
+      ]
+    },
+    "io_scan_line": {
+      "category": "io",
+      "signatures": [
+        "io_scan_line()"
+      ],
+      "doc": "Reads a single line from stdin (without the arbitrary-length growth semantics of `io_read()`).",
+      "doc_html": "Reads a single line from stdin (without the arbitrary-length growth semantics of <code>io_read()</code>).",
+      "namespaced": "io.scan_line",
+      "namespaced_signatures": [
+        "io.scan_line()"
+      ]
+    },
+    "io_seek": {
+      "category": "io",
+      "signatures": [
+        "io_seek(handle, offset, whence)"
+      ],
+      "doc": "Seeks in an open file; `whence` is `\"set\"`, `\"cur\"` or `\"end\"`.",
+      "doc_html": "Seeks in an open file; <code>whence</code> is <code>\"set\"</code>, <code>\"cur\"</code> or <code>\"end\"</code>.",
+      "namespaced": "io.seek",
+      "namespaced_signatures": [
+        "io.seek(handle, offset, whence)"
+      ]
+    },
+    "io_tar_close": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_close(handle)"
+      ],
+      "doc": "Closes the tar handle.",
+      "doc_html": "Closes the tar handle.",
+      "namespaced": "io.tar.close",
+      "namespaced_signatures": [
+        "io.tar.close(handle)"
+      ]
+    },
+    "io_tar_list": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_list(handle)"
+      ],
+      "doc": "Returns an array of file names in the tar archive.",
+      "doc_html": "Returns an array of file names in the tar archive.",
+      "namespaced": "io.tar.list",
+      "namespaced_signatures": [
+        "io.tar.list(handle)"
+      ]
+    },
+    "io_tar_open": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_open(path[, mode])"
+      ],
+      "doc": "Opens a tar archive (`mode` defaults to `\"r\"`). Returns an opaque tar handle.",
+      "doc_html": "Opens a tar archive (<code>mode</code> defaults to <code>\"r\"</code>). Returns an opaque tar handle.",
+      "namespaced": "io.tar.open",
+      "namespaced_signatures": [
+        "io.tar.open(path[, mode])"
+      ]
+    },
+    "io_tar_read": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_read(handle, filename)"
+      ],
+      "doc": "Reads a file's contents out of an open tar archive.",
+      "doc_html": "Reads a file's contents out of an open tar archive.",
+      "namespaced": "io.tar.read",
+      "namespaced_signatures": [
+        "io.tar.read(handle, filename)"
+      ]
+    },
+    "io_tar_write_data": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_write_data(handle, data)"
+      ],
+      "doc": "Writes `data` for the entry started by `io_tar_write_header`.",
+      "doc_html": "Writes <code>data</code> for the entry started by <code>io_tar_write_header</code>.",
+      "namespaced": "io.tar.write_data",
+      "namespaced_signatures": [
+        "io.tar.write_data(handle, data)"
+      ]
+    },
+    "io_tar_write_finalize": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_write_finalize(handle)"
+      ],
+      "doc": "Finalizes the archive (writes the terminating records).",
+      "doc_html": "Finalizes the archive (writes the terminating records).",
+      "namespaced": "io.tar.write_finalize",
+      "namespaced_signatures": [
+        "io.tar.write_finalize(handle)"
+      ]
+    },
+    "io_tar_write_header": {
+      "category": "tar",
+      "signatures": [
+        "io_tar_write_header(handle, filename, size)"
+      ],
+      "doc": "Writes a file header for the next entry (archive must be opened for writing).",
+      "doc_html": "Writes a file header for the next entry (archive must be opened for writing).",
+      "namespaced": "io.tar.write_header",
+      "namespaced_signatures": [
+        "io.tar.write_header(handle, filename, size)"
+      ]
+    },
+    "io_write": {
+      "category": "io",
+      "signatures": [
+        "io_write(handle, value)"
+      ],
+      "doc": "Writes `value` (null/bool/number/string) to an open file handle.",
+      "doc_html": "Writes <code>value</code> (null/bool/number/string) to an open file handle.",
+      "namespaced": "io.write",
+      "namespaced_signatures": [
+        "io.write(handle, value)"
+      ]
+    },
+    "json_parse": {
+      "category": "json",
+      "signatures": [
+        "json_parse(s)"
+      ],
+      "doc": "Parses a JSON string into FH values (objects → maps, arrays → arrays, numbers → int or float as appropriate).",
+      "doc_html": "Parses a JSON string into FH values (objects → maps, arrays → arrays, numbers → int or float as appropriate).",
+      "namespaced": "json.parse",
+      "namespaced_signatures": [
+        "json.parse(s)"
+      ]
+    },
+    "json_stringify": {
+      "category": "json",
+      "signatures": [
+        "json_stringify(v, [pretty])"
+      ],
+      "doc": "Serializes an FH value (null/bool/number/string/array/map) to a JSON string. `pretty` defaults to `false`, which gives compact, single-line output; pass `true` for indented output, which is what you want whenever a human or a diff tool reads the result.",
+      "doc_html": "Serializes an FH value (null/bool/number/string/array/map) to a JSON string. <code>pretty</code> defaults to <code>false</code>, which gives compact, single-line output; pass <code>true</code> for indented output, which is what you want whenever a human or a diff tool reads the result.",
+      "namespaced": "json.stringify",
+      "namespaced_signatures": [
+        "json.stringify(v, [pretty])"
+      ]
+    },
+    "len": {
+      "category": "core",
+      "signatures": [
+        "len(x)"
+      ],
+      "doc": "Returns the length of an array, map or string as an integer. Errors if `x` isn't one of those.",
+      "doc_html": "Returns the length of an array, map or string as an integer. Errors if <code>x</code> isn't one of those."
+    },
+    "math_abs": {
+      "category": "math",
+      "signatures": [
+        "math_abs(x)"
+      ],
+      "doc": "Absolute value; preserves int vs float.",
+      "doc_html": "Absolute value; preserves int vs float.",
+      "namespaced": "math.abs",
+      "namespaced_signatures": [
+        "math.abs(x)"
+      ]
+    },
+    "math_acos": {
+      "category": "math",
+      "signatures": [
+        "math_acos(x)"
+      ],
+      "doc": "Inverse trig functions.",
+      "doc_html": "Inverse trig functions.",
+      "namespaced": "math.acos",
+      "namespaced_signatures": [
+        "math.acos(x)"
+      ]
+    },
+    "math_asin": {
+      "category": "math",
+      "signatures": [
+        "math_asin(x)"
+      ],
+      "doc": "Inverse trig functions.",
+      "doc_html": "Inverse trig functions.",
+      "namespaced": "math.asin",
+      "namespaced_signatures": [
+        "math.asin(x)"
+      ]
+    },
+    "math_atan": {
+      "category": "math",
+      "signatures": [
+        "math_atan(x)"
+      ],
+      "doc": "Inverse trig functions.",
+      "doc_html": "Inverse trig functions.",
+      "namespaced": "math.atan",
+      "namespaced_signatures": [
+        "math.atan(x)"
+      ]
+    },
+    "math_atan2": {
+      "category": "math",
+      "signatures": [
+        "math_atan2(y, x)"
+      ],
+      "doc": "Inverse trig functions.",
+      "doc_html": "Inverse trig functions.",
+      "namespaced": "math.atan2",
+      "namespaced_signatures": [
+        "math.atan2(y, x)"
+      ]
+    },
+    "math_bcrypt_gen_salt": {
+      "category": "math",
+      "signatures": [
+        "math_bcrypt_gen_salt(cost)"
+      ],
+      "doc": "Generates a bcrypt salt; `cost` (work factor) must be between 4 and 31.",
+      "doc_html": "Generates a bcrypt salt; <code>cost</code> (work factor) must be between 4 and 31.",
+      "namespaced": "math.bcrypt_gen_salt",
+      "namespaced_signatures": [
+        "math.bcrypt_gen_salt(cost)"
+      ]
+    },
+    "math_bcrypt_hashpw": {
+      "category": "math",
+      "signatures": [
+        "math_bcrypt_hashpw(password, salt)"
+      ],
+      "doc": "Hashes `password` with `salt` (from `math_bcrypt_gen_salt`, or an existing bcrypt hash to verify against). Returns the bcrypt hash string.",
+      "doc_html": "Hashes <code>password</code> with <code>salt</code> (from <code>math_bcrypt_gen_salt</code>, or an existing bcrypt hash to verify against). Returns the bcrypt hash string.",
+      "namespaced": "math.bcrypt_hashpw",
+      "namespaced_signatures": [
+        "math.bcrypt_hashpw(password, salt)"
+      ]
+    },
+    "math_ceil": {
+      "category": "math",
+      "signatures": [
+        "math_ceil(x)"
+      ],
+      "doc": "Rounds up/down; integers pass through unchanged.",
+      "doc_html": "Rounds up/down; integers pass through unchanged.",
+      "namespaced": "math.ceil",
+      "namespaced_signatures": [
+        "math.ceil(x)"
+      ]
+    },
+    "math_clamp": {
+      "category": "math",
+      "signatures": [
+        "math_clamp(x, min, max)"
+      ],
+      "doc": "Clamps `x` to `[min, max]`.",
+      "doc_html": "Clamps <code>x</code> to <code>[min, max]</code>.",
+      "namespaced": "math.clamp",
+      "namespaced_signatures": [
+        "math.clamp(x, min, max)"
+      ]
+    },
+    "math_cos": {
+      "category": "math",
+      "signatures": [
+        "math_cos(x)"
+      ],
+      "doc": "Trigonometric functions (radians).",
+      "doc_html": "Trigonometric functions (radians).",
+      "namespaced": "math.cos",
+      "namespaced_signatures": [
+        "math.cos(x)"
+      ]
+    },
+    "math_cosh": {
+      "category": "math",
+      "signatures": [
+        "math_cosh(x)"
+      ],
+      "doc": "Hyperbolic variants.",
+      "doc_html": "Hyperbolic variants.",
+      "namespaced": "math.cosh",
+      "namespaced_signatures": [
+        "math.cosh(x)"
+      ]
+    },
+    "math_deg": {
+      "category": "math",
+      "signatures": [
+        "math_deg(x)"
+      ],
+      "doc": "Radians ⇄ degrees conversion.",
+      "doc_html": "Radians ⇄ degrees conversion.",
+      "namespaced": "math.deg",
+      "namespaced_signatures": [
+        "math.deg(x)"
+      ]
+    },
+    "math_exp": {
+      "category": "math",
+      "signatures": [
+        "math_exp(x)"
+      ],
+      "doc": "`e^x`, natural log, base-10 log.",
+      "doc_html": "<code>e^x</code>, natural log, base-10 log.",
+      "namespaced": "math.exp",
+      "namespaced_signatures": [
+        "math.exp(x)"
+      ]
+    },
+    "math_floor": {
+      "category": "math",
+      "signatures": [
+        "math_floor(x)"
+      ],
+      "doc": "Rounds up/down; integers pass through unchanged.",
+      "doc_html": "Rounds up/down; integers pass through unchanged.",
+      "namespaced": "math.floor",
+      "namespaced_signatures": [
+        "math.floor(x)"
+      ]
+    },
+    "math_flt_epsilon": {
+      "category": "math",
+      "signatures": [
+        "math_flt_epsilon()"
+      ],
+      "doc": "Returns `FLT_EPSILON`.",
+      "doc_html": "Returns <code>FLT_EPSILON</code>.",
+      "namespaced": "math.flt_epsilon",
+      "namespaced_signatures": [
+        "math.flt_epsilon()"
+      ]
+    },
+    "math_fmod": {
+      "category": "math",
+      "signatures": [
+        "math_fmod(x, y)"
+      ],
+      "doc": "Floating-point remainder of `x / y`.",
+      "doc_html": "Floating-point remainder of <code>x / y</code>.",
+      "namespaced": "math.fmod",
+      "namespaced_signatures": [
+        "math.fmod(x, y)"
+      ]
+    },
+    "math_frexp": {
+      "category": "math",
+      "signatures": [
+        "math_frexp(x)"
+      ],
+      "doc": "Splits `x` into `[exponent, mantissa]` (see C's `frexp`).",
+      "doc_html": "Splits <code>x</code> into <code>[exponent, mantissa]</code> (see C's <code>frexp</code>).",
+      "namespaced": "math.frexp",
+      "namespaced_signatures": [
+        "math.frexp(x)"
+      ]
+    },
+    "math_huge": {
+      "category": "math",
+      "signatures": [
+        "math_huge()"
+      ],
+      "doc": "Returns `HUGE_VAL` (positive infinity).",
+      "doc_html": "Returns <code>HUGE_VAL</code> (positive infinity).",
+      "namespaced": "math.huge",
+      "namespaced_signatures": [
+        "math.huge()"
+      ]
+    },
+    "math_ldexp": {
+      "category": "math",
+      "signatures": [
+        "math_ldexp(x, n)"
+      ],
+      "doc": "`x * 2^n`.",
+      "doc_html": "<code>x * 2^n</code>.",
+      "namespaced": "math.ldexp",
+      "namespaced_signatures": [
+        "math.ldexp(x, n)"
+      ]
+    },
+    "math_log": {
+      "category": "math",
+      "signatures": [
+        "math_log(x)"
+      ],
+      "doc": "`e^x`, natural log, base-10 log.",
+      "doc_html": "<code>e^x</code>, natural log, base-10 log.",
+      "namespaced": "math.log",
+      "namespaced_signatures": [
+        "math.log(x)"
+      ]
+    },
+    "math_log10": {
+      "category": "math",
+      "signatures": [
+        "math_log10(x)"
+      ],
+      "doc": "`e^x`, natural log, base-10 log.",
+      "doc_html": "<code>e^x</code>, natural log, base-10 log.",
+      "namespaced": "math.log10",
+      "namespaced_signatures": [
+        "math.log10(x)"
+      ]
+    },
+    "math_max": {
+      "category": "math",
+      "signatures": [
+        "math_max(a, b)"
+      ],
+      "doc": "Larger/smaller of two numbers.",
+      "doc_html": "Larger/smaller of two numbers.",
+      "namespaced": "math.max",
+      "namespaced_signatures": [
+        "math.max(a, b)"
+      ]
+    },
+    "math_maxval": {
+      "category": "math",
+      "signatures": [
+        "math_maxval()"
+      ],
+      "doc": "Returns `DBL_MAX`.",
+      "doc_html": "Returns <code>DBL_MAX</code>.",
+      "namespaced": "math.maxval",
+      "namespaced_signatures": [
+        "math.maxval()"
+      ]
+    },
+    "math_md5": {
+      "category": "math",
+      "signatures": [
+        "math_md5(s)"
+      ],
+      "doc": "Returns the MD5 hash of string `s` as a 32-character lowercase hex string.",
+      "doc_html": "Returns the MD5 hash of string <code>s</code> as a 32-character lowercase hex string.",
+      "namespaced": "math.md5",
+      "namespaced_signatures": [
+        "math.md5(s)"
+      ]
+    },
+    "math_min": {
+      "category": "math",
+      "signatures": [
+        "math_min(a, b)"
+      ],
+      "doc": "Larger/smaller of two numbers.",
+      "doc_html": "Larger/smaller of two numbers.",
+      "namespaced": "math.min",
+      "namespaced_signatures": [
+        "math.min(a, b)"
+      ]
+    },
+    "math_modf": {
+      "category": "math",
+      "signatures": [
+        "math_modf(x)"
+      ],
+      "doc": "Splits `x` into `[integer_part, fractional_part]`.",
+      "doc_html": "Splits <code>x</code> into <code>[integer_part, fractional_part]</code>.",
+      "namespaced": "math.modf",
+      "namespaced_signatures": [
+        "math.modf(x)"
+      ]
+    },
+    "math_pi": {
+      "category": "math",
+      "signatures": [
+        "math_pi()"
+      ],
+      "doc": "Returns π.",
+      "doc_html": "Returns π.",
+      "namespaced": "math.pi",
+      "namespaced_signatures": [
+        "math.pi()"
+      ]
+    },
+    "math_pow": {
+      "category": "math",
+      "signatures": [
+        "math_pow(x, y)"
+      ],
+      "doc": "`x` raised to the power `y`.",
+      "doc_html": "<code>x</code> raised to the power <code>y</code>.",
+      "namespaced": "math.pow",
+      "namespaced_signatures": [
+        "math.pow(x, y)"
+      ]
+    },
+    "math_rad": {
+      "category": "math",
+      "signatures": [
+        "math_rad(x)"
+      ],
+      "doc": "Radians ⇄ degrees conversion.",
+      "doc_html": "Radians ⇄ degrees conversion.",
+      "namespaced": "math.rad",
+      "namespaced_signatures": [
+        "math.rad(x)"
+      ]
+    },
+    "math_random": {
+      "category": "math",
+      "signatures": [
+        "math_random()",
+        "math_random(n)",
+        "math_random(min, max)"
+      ],
+      "doc": "- `math_random()`: With no arguments, a float in `[0, 1)`.\n- `math_random(n)`: An integer in `[1, n]`.\n- `math_random(min, max)`: An integer in `[min, max]`.",
+      "doc_html": "<code>math_random()</code>: With no arguments, a float in <code>[0, 1)</code>.<br><code>math_random(n)</code>: An integer in <code>[1, n]</code>.<br><code>math_random(min, max)</code>: An integer in <code>[min, max]</code>.",
+      "namespaced": "math.random",
+      "namespaced_signatures": [
+        "math.random()",
+        "math.random(n)",
+        "math.random(min, max)"
+      ]
+    },
+    "math_randomseed": {
+      "category": "math",
+      "signatures": [
+        "math_randomseed([seed])"
+      ],
+      "doc": "Seeds the RNG (Mersenne Twister); uses the current time if `seed` is omitted.",
+      "doc_html": "Seeds the RNG (Mersenne Twister); uses the current time if <code>seed</code> is omitted.",
+      "namespaced": "math.randomseed",
+      "namespaced_signatures": [
+        "math.randomseed([seed])"
+      ]
+    },
+    "math_sin": {
+      "category": "math",
+      "signatures": [
+        "math_sin(x)"
+      ],
+      "doc": "Trigonometric functions (radians).",
+      "doc_html": "Trigonometric functions (radians).",
+      "namespaced": "math.sin",
+      "namespaced_signatures": [
+        "math.sin(x)"
+      ]
+    },
+    "math_sinh": {
+      "category": "math",
+      "signatures": [
+        "math_sinh(x)"
+      ],
+      "doc": "Hyperbolic variants.",
+      "doc_html": "Hyperbolic variants.",
+      "namespaced": "math.sinh",
+      "namespaced_signatures": [
+        "math.sinh(x)"
+      ]
+    },
+    "math_sqrt": {
+      "category": "math",
+      "signatures": [
+        "math_sqrt(x)"
+      ],
+      "doc": "Square root.",
+      "doc_html": "Square root.",
+      "namespaced": "math.sqrt",
+      "namespaced_signatures": [
+        "math.sqrt(x)"
+      ]
+    },
+    "math_tan": {
+      "category": "math",
+      "signatures": [
+        "math_tan(x)"
+      ],
+      "doc": "Trigonometric functions (radians).",
+      "doc_html": "Trigonometric functions (radians).",
+      "namespaced": "math.tan",
+      "namespaced_signatures": [
+        "math.tan(x)"
+      ]
+    },
+    "math_tanh": {
+      "category": "math",
+      "signatures": [
+        "math_tanh(x)"
+      ],
+      "doc": "Hyperbolic variants.",
+      "doc_html": "Hyperbolic variants.",
+      "namespaced": "math.tanh",
+      "namespaced_signatures": [
+        "math.tanh(x)"
+      ]
+    },
+    "next_key": {
+      "category": "core",
+      "signatures": [
+        "next_key(map, key)"
+      ],
+      "doc": "Returns the map key that follows `key` in iteration order; pass `null` to get the first key. Used to iterate a map without `for-in`.",
+      "doc_html": "Returns the map key that follows <code>key</code> in iteration order; pass <code>null</code> to get the first key. Used to iterate a map without <code>for-in</code>."
+    },
+    "os_clock": {
+      "category": "os",
+      "signatures": [
+        "os_clock()"
+      ],
+      "doc": "CPU time used by the process, in seconds (a float), like Lua's `os.clock()`. Only differences between two readings mean anything.",
+      "doc_html": "CPU time used by the process, in seconds (a float), like Lua's <code>os.clock()</code>. Only differences between two readings mean anything.",
+      "namespaced": "os.clock",
+      "namespaced_signatures": [
+        "os.clock()"
+      ]
+    },
+    "os_command": {
+      "category": "os",
+      "signatures": [
+        "os_command(cmd)"
+      ],
+      "doc": "Runs `cmd` through the system shell; returns `true` if it exited with status 0.",
+      "doc_html": "Runs <code>cmd</code> through the system shell; returns <code>true</code> if it exited with status 0.",
+      "namespaced": "os.command",
+      "namespaced_signatures": [
+        "os.command(cmd)"
+      ]
+    },
+    "os_difftime": {
+      "category": "os",
+      "signatures": [
+        "os_difftime(t0, t1)"
+      ],
+      "doc": "Returns the number of microseconds between two `os_time()` objects.",
+      "doc_html": "Returns the number of microseconds between two <code>os_time()</code> objects.",
+      "namespaced": "os.difftime",
+      "namespaced_signatures": [
+        "os.difftime(t0, t1)"
+      ]
+    },
+    "os_getOS": {
+      "category": "os",
+      "signatures": [
+        "os_getOS()"
+      ],
+      "doc": "Returns the host OS name: `\"linux\"`, `\"macOS\"`, `\"windows\"` or `\"bsd\"`.",
+      "doc_html": "Returns the host OS name: <code>\"linux\"</code>, <code>\"macOS\"</code>, <code>\"windows\"</code> or <code>\"bsd\"</code>.",
+      "namespaced": "os.getOS",
+      "namespaced_signatures": [
+        "os.getOS()"
+      ]
+    },
+    "os_getenv": {
+      "category": "os",
+      "signatures": [
+        "os_getenv(name)"
+      ],
+      "doc": "Returns the value of environment variable `name`, or `null` if unset.",
+      "doc_html": "Returns the value of environment variable <code>name</code>, or <code>null</code> if unset.",
+      "namespaced": "os.getenv",
+      "namespaced_signatures": [
+        "os.getenv(name)"
+      ]
+    },
+    "os_localtime": {
+      "category": "os",
+      "signatures": [
+        "os_localtime()"
+      ],
+      "doc": "Returns the current local time as a human-readable string (C's `asctime`).",
+      "doc_html": "Returns the current local time as a human-readable string (C's <code>asctime</code>).",
+      "namespaced": "os.localtime",
+      "namespaced_signatures": [
+        "os.localtime()"
+      ]
+    },
+    "os_monotonic": {
+      "category": "os",
+      "signatures": [
+        "os_monotonic()"
+      ],
+      "doc": "Seconds from a monotonic clock, as a float. The one to time a benchmark with: it never jumps when the wall clock is adjusted, and unlike `os_time()` it allocates nothing per reading.",
+      "doc_html": "Seconds from a monotonic clock, as a float. The one to time a benchmark with: it never jumps when the wall clock is adjusted, and unlike <code>os_time()</code> it allocates nothing per reading.",
+      "namespaced": "os.monotonic",
+      "namespaced_signatures": [
+        "os.monotonic()"
+      ]
+    },
+    "os_time": {
+      "category": "os",
+      "signatures": [
+        "os_time()"
+      ],
+      "doc": "Returns an opaque high-resolution timestamp object (`c_obj`), for use with `os_difftime`.",
+      "doc_html": "Returns an opaque high-resolution timestamp object (<code>c_obj</code>), for use with <code>os_difftime</code>.",
+      "namespaced": "os.time",
+      "namespaced_signatures": [
+        "os.time()"
+      ]
+    },
+    "pcall": {
+      "category": "core",
+      "signatures": [
+        "pcall(f[, args...])"
+      ],
+      "doc": "Calls `f` with `args`, catching an error instead of aborting. Returns a map: `{ok: true, value: ...}` or `{ok: false, error: \"...\", file, line, col, traceback}`. See 1.10.",
+      "doc_html": "Calls <code>f</code> with <code>args</code>, catching an error instead of aborting. Returns a map: <code>{ok: true, value: ...}</code> or <code>{ok: false, error: \"...\", file, line, col, traceback}</code>. See 1.10."
+    },
+    "print": {
+      "category": "core",
+      "signatures": [
+        "print(...)"
+      ],
+      "doc": "Prints any number of values with no separators or trailing newline.",
+      "doc_html": "Prints any number of values with no separators or trailing newline."
+    },
+    "printf": {
+      "category": "core",
+      "signatures": [
+        "printf(fmt, ...)"
+      ],
+      "doc": "C-style formatted print to stdout. Specifiers: `%d`/`%u`/`%x` (integer), `%f`/`%g` (float), `%s` (any value), `%%` (literal `%`). Unlike `string_format`, `%d`/`%u`/`%x` require an integer argument and `%f`/`%g` require a float — passing the wrong numeric subtype is a script error.",
+      "doc_html": "C-style formatted print to stdout. Specifiers: <code>%d</code>/<code>%u</code>/<code>%x</code> (integer), <code>%f</code>/<code>%g</code> (float), <code>%s</code> (any value), <code>%%</code> (literal <code>%</code>). Unlike <code>string_format</code>, <code>%d</code>/<code>%u</code>/<code>%x</code> require an integer argument and <code>%f</code>/<code>%g</code> require a float — passing the wrong numeric subtype is a script error."
+    },
+    "println": {
+      "category": "core",
+      "signatures": [
+        "println(...)"
+      ],
+      "doc": "Like `print`, but appends the caller's source location and a newline.",
+      "doc_html": "Like <code>print</code>, but appends the caller's source location and a newline."
+    },
+    "reserve": {
+      "category": "core",
+      "signatures": [
+        "reserve(container, capacity)"
+      ],
+      "doc": "Pre-allocates capacity in an array or map and returns it.",
+      "doc_html": "Pre-allocates capacity in an array or map and returns it."
+    },
+    "reset": {
+      "category": "core",
+      "signatures": [
+        "reset(container)"
+      ],
+      "doc": "Empties an array or map in place (keeps the underlying allocation, avoiding a realloc on reuse).",
+      "doc_html": "Empties an array or map in place (keeps the underlying allocation, avoiding a realloc on reuse)."
+    },
+    "setproto": {
+      "category": "core",
+      "signatures": [
+        "setproto(map, proto)"
+      ],
+      "doc": "Gives `map` a prototype consulted for keys it does not have, and returns `map`. Pass `null` to clear it. See 1.12.",
+      "doc_html": "Gives <code>map</code> a prototype consulted for keys it does not have, and returns <code>map</code>. Pass <code>null</code> to clear it. See 1.12."
+    },
+    "sort": {
+      "category": "core",
+      "signatures": [
+        "sort(array[, comparator])"
+      ],
+      "doc": "Sorts `array` **in place** and returns it. Without a comparator, numbers sort numerically and strings by `strcmp`; mixing kinds is an error. With one, `comparator(a, b)` is asked whether `a` comes before `b` (Lua's `table.sort` convention). The sort is **stable**, so equal elements keep their original order.",
+      "doc_html": "Sorts <code>array</code> <b>in place</b> and returns it. Without a comparator, numbers sort numerically and strings by <code>strcmp</code>; mixing kinds is an error. With one, <code>comparator(a, b)</code> is asked whether <code>a</code> comes before <code>b</code> (Lua's <code>table.sort</code> convention). The sort is <b>stable</b>, so equal elements keep their original order."
+    },
+    "string_char": {
+      "category": "string",
+      "signatures": [
+        "string_char(x)"
+      ],
+      "doc": "A digit ⇄ character helper, **not general character indexing**: if `x` is a string, returns the integer value of its first character treated as an ASCII digit (`ord(x[0]) - ord('0')`); if `x` is an integer `0-9`, returns the 1-character string for that digit.",
+      "doc_html": "A digit ⇄ character helper, <b>not general character indexing</b>: if <code>x</code> is a string, returns the integer value of its first character treated as an ASCII digit (<code>ord(x[0]) - ord('0')</code>); if <code>x</code> is an integer <code>0-9</code>, returns the 1-character string for that digit.",
+      "namespaced": "string.char",
+      "namespaced_signatures": [
+        "string.char(x)"
+      ]
+    },
+    "string_ends_with": {
+      "category": "string",
+      "signatures": [
+        "string_ends_with(s, suffix)"
+      ],
+      "doc": "`true` if `s` ends with `suffix`. An empty suffix always matches.",
+      "doc_html": "<code>true</code> if <code>s</code> ends with <code>suffix</code>. An empty suffix always matches.",
+      "namespaced": "string.ends_with",
+      "namespaced_signatures": [
+        "string.ends_with(s, suffix)"
+      ]
+    },
+    "string_find": {
+      "category": "string",
+      "signatures": [
+        "string_find(s, needle)"
+      ],
+      "doc": "Returns the byte index of the first occurrence of `needle` in `s`, or `-1` if not found.",
+      "doc_html": "Returns the byte index of the first occurrence of <code>needle</code> in <code>s</code>, or <code>-1</code> if not found.",
+      "namespaced": "string.find",
+      "namespaced_signatures": [
+        "string.find(s, needle)"
+      ]
+    },
+    "string_format": {
+      "category": "string",
+      "signatures": [
+        "string_format(fmt, ...)"
+      ],
+      "doc": "Like `printf` but returns a string instead of printing. Specifiers: `%d`/`%u`/`%x` (integer), `%f`/`%g` (float), `%s`/`%c` (string), `%%`.",
+      "doc_html": "Like <code>printf</code> but returns a string instead of printing. Specifiers: <code>%d</code>/<code>%u</code>/<code>%x</code> (integer), <code>%f</code>/<code>%g</code> (float), <code>%s</code>/<code>%c</code> (string), <code>%%</code>.",
+      "namespaced": "string.format",
+      "namespaced_signatures": [
+        "string.format(fmt, ...)"
+      ]
+    },
+    "string_join": {
+      "category": "string",
+      "signatures": [
+        "string_join(sep, s1, s2, ...)"
+      ],
+      "doc": "Joins two or more strings with separator `sep` between them.",
+      "doc_html": "Joins two or more strings with separator <code>sep</code> between them.",
+      "namespaced": "string.join",
+      "namespaced_signatures": [
+        "string.join(sep, s1, s2, ...)"
+      ]
+    },
+    "string_lower": {
+      "category": "string",
+      "signatures": [
+        "string_lower(s)"
+      ],
+      "doc": "Returns an upper/lower-cased copy of `s`.",
+      "doc_html": "Returns an upper/lower-cased copy of <code>s</code>.",
+      "namespaced": "string.lower",
+      "namespaced_signatures": [
+        "string.lower(s)"
+      ]
+    },
+    "string_match": {
+      "category": "string",
+      "signatures": [
+        "string_match(s, pattern)"
+      ],
+      "doc": "Matches `s` against a regex `pattern` (see `src/regex/re.c`); returns the match index, or `null` if no match.",
+      "doc_html": "Matches <code>s</code> against a regex <code>pattern</code> (see <code>src/regex/re.c</code>); returns the match index, or <code>null</code> if no match.",
+      "namespaced": "string.match",
+      "namespaced_signatures": [
+        "string.match(s, pattern)"
+      ]
+    },
+    "string_rep": {
+      "category": "string",
+      "signatures": [
+        "string_rep(s, n[, sep])"
+      ],
+      "doc": "Returns `s` repeated `n` times, with `sep` between copies (default none). `n <= 0` gives `\"\"`.",
+      "doc_html": "Returns <code>s</code> repeated <code>n</code> times, with <code>sep</code> between copies (default none). <code>n &lt;= 0</code> gives <code>\"\"</code>.",
+      "namespaced": "string.rep",
+      "namespaced_signatures": [
+        "string.rep(s, n[, sep])"
+      ]
+    },
+    "string_reverse": {
+      "category": "string",
+      "signatures": [
+        "string_reverse(s)"
+      ],
+      "doc": "Returns `s` reversed.",
+      "doc_html": "Returns <code>s</code> reversed.",
+      "namespaced": "string.reverse",
+      "namespaced_signatures": [
+        "string.reverse(s)"
+      ]
+    },
+    "string_slice": {
+      "category": "string",
+      "signatures": [
+        "string_slice(s, start[, end])"
+      ],
+      "doc": "Cuts `s` around `start` (and optionally `end`). With 2 args returns `[s[0:start], s[start:]]`; with 3 args returns `[s[0:start], s[start:end], s[end:]]`.",
+      "doc_html": "Cuts <code>s</code> around <code>start</code> (and optionally <code>end</code>). With 2 args returns <code>[s[0:start], s[start:]]</code>; with 3 args returns <code>[s[0:start], s[start:end], s[end:]]</code>.",
+      "namespaced": "string.slice",
+      "namespaced_signatures": [
+        "string.slice(s, start[, end])"
+      ]
+    },
+    "string_split": {
+      "category": "string",
+      "signatures": [
+        "string_split(s, delimiters)"
+      ],
+      "doc": "Splits `s` on any of the characters in `delimiters` (like C's `strtok`), returns an array of strings. Max 1024 pieces.",
+      "doc_html": "Splits <code>s</code> on any of the characters in <code>delimiters</code> (like C's <code>strtok</code>), returns an array of strings. Max 1024 pieces.",
+      "namespaced": "string.split",
+      "namespaced_signatures": [
+        "string.split(s, delimiters)"
+      ]
+    },
+    "string_starts_with": {
+      "category": "string",
+      "signatures": [
+        "string_starts_with(s, prefix)"
+      ],
+      "doc": "`true` if `s` begins with `prefix`. An empty prefix always matches.",
+      "doc_html": "<code>true</code> if <code>s</code> begins with <code>prefix</code>. An empty prefix always matches.",
+      "namespaced": "string.starts_with",
+      "namespaced_signatures": [
+        "string.starts_with(s, prefix)"
+      ]
+    },
+    "string_substr": {
+      "category": "string",
+      "signatures": [
+        "string_substr(s, start, len)"
+      ],
+      "doc": "Returns the `len`-byte substring of `s` starting at byte `start`.",
+      "doc_html": "Returns the <code>len</code>-byte substring of <code>s</code> starting at byte <code>start</code>.",
+      "namespaced": "string.substr",
+      "namespaced_signatures": [
+        "string.substr(s, start, len)"
+      ]
+    },
+    "string_trim": {
+      "category": "string",
+      "signatures": [
+        "string_trim(s)"
+      ],
+      "doc": "Returns `s` with leading/trailing whitespace removed.",
+      "doc_html": "Returns <code>s</code> with leading/trailing whitespace removed.",
+      "namespaced": "string.trim",
+      "namespaced_signatures": [
+        "string.trim(s)"
+      ]
+    },
+    "string_upper": {
+      "category": "string",
+      "signatures": [
+        "string_upper(s)"
+      ],
+      "doc": "Returns an upper/lower-cased copy of `s`.",
+      "doc_html": "Returns an upper/lower-cased copy of <code>s</code>.",
+      "namespaced": "string.upper",
+      "namespaced_signatures": [
+        "string.upper(s)"
+      ]
+    },
+    "tointeger": {
+      "category": "core",
+      "signatures": [
+        "tointeger(x)"
+      ],
+      "doc": "Converts a number to an integer (truncating a float).",
+      "doc_html": "Converts a number to an integer (truncating a float)."
+    },
+    "tonumber": {
+      "category": "core",
+      "signatures": [
+        "tonumber(s)"
+      ],
+      "doc": "Parses string `s` as a float; returns `null` if it isn't a valid number.",
+      "doc_html": "Parses string <code>s</code> as a float; returns <code>null</code> if it isn't a valid number."
+    },
+    "tostring": {
+      "category": "core",
+      "signatures": [
+        "tostring(x)"
+      ],
+      "doc": "Converts a number (int or float) to its string representation.",
+      "doc_html": "Converts a number (int or float) to its string representation."
+    },
+    "type": {
+      "category": "core",
+      "signatures": [
+        "type(x)"
+      ],
+      "doc": "Returns the type of `x` as a string (`\"null\"`, `\"boolean\"`, `\"integer\"`, `\"float\"`, `\"string\"`, `\"array\"`, `\"map\"`, `\"closure\"`, `\"c_func\"`, `\"c_obj\"`, ...).",
+      "doc_html": "Returns the type of <code>x</code> as a string (<code>\"null\"</code>, <code>\"boolean\"</code>, <code>\"integer\"</code>, <code>\"float\"</code>, <code>\"string\"</code>, <code>\"array\"</code>, <code>\"map\"</code>, <code>\"closure\"</code>, <code>\"c_func\"</code>, <code>\"c_obj\"</code>, ...)."
+    }
+  }
+}

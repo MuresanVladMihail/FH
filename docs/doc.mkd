@@ -716,6 +716,7 @@ Trigonometric/exponential functions take and return floats.
 | `math_pi()` | Returns π. |
 | `math_flt_epsilon()` | Returns `FLT_EPSILON`. |
 | `math_maxval()` | Returns `DBL_MAX`. |
+| `math_huge()` | Returns `HUGE_VAL` (positive infinity). |
 | `math_random()` | With no arguments, a float in `[0, 1)`. |
 | `math_random(n)` | An integer in `[1, n]`. |
 | `math_random(min, max)` | An integer in `[min, max]`. |
