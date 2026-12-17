@@ -83,22 +83,24 @@ static const unsigned __int64 epoch = ((unsigned __int64) 116444736000000000ULL)
 /*
  * timezone information is stored outside the kernel so tzp isn't used anymore.
  *
- * Note: this function is not for Win32 high precision timing purpose. See
- * elapsed_time().
+ * GetSystemTimePreciseAsFileTime (Windows 8 and later) reads the clock to
+ * well under a microsecond. GetSystemTime, used here before, only moves once
+ * per scheduler tick, about 15.6 ms by default, and has no field finer than
+ * a millisecond: os_difftime() between two close os_time() calls came out 0.
  */
 int
 gettimeofday(struct timeval *tp, struct timezone *tzp) {
     FILETIME file_time;
-    SYSTEMTIME system_time;
     ULARGE_INTEGER ularge;
 
-    GetSystemTime(&system_time);
-    SystemTimeToFileTime(&system_time, &file_time);
+    GetSystemTimePreciseAsFileTime(&file_time);
     ularge.LowPart = file_time.dwLowDateTime;
     ularge.HighPart = file_time.dwHighDateTime;
 
-    tp->tv_sec = (uint64_t) ((ularge.QuadPart - epoch) / 10000000L);
-    tp->tv_usec = (uint64_t) (system_time.wMilliseconds * 1000);
+    /* 100 ns units since 1601 to seconds and microseconds since 1970. */
+    const unsigned __int64 since_epoch = ularge.QuadPart - epoch;
+    tp->tv_sec = (long) (since_epoch / 10000000ULL);
+    tp->tv_usec = (long) ((since_epoch % 10000000ULL) / 10ULL);
 
     return 0;
 }
@@ -1152,13 +1154,17 @@ static int fn_io_read(struct fh_program *prog, struct fh_value *ret, struct fh_v
     char *buf = malloc((size_t) len + 1);
     if (!buf) return fh_set_error(prog, "io_read(): out of memory");
 
+    /* len is the file's size in bytes, an upper bound on what fread hands
+     * back rather than the exact count: a stream opened in text mode on
+     * Windows turns each CRLF into LF, so a file with CRLF line endings
+     * yields fewer bytes than it holds. A short read is only a failure when
+     * the stream reports an error. */
     size_t nread = fread(buf, 1, (size_t) len, fp);
-    buf[nread] = '\0';
-
-    if (nread != (size_t) len) {
+    if (ferror(fp)) {
         free(buf);
         return fh_set_error(prog, "io_read(): couldn't read the file");
     }
+    buf[nread] = '\0';
 
     *ret = fh_new_string(prog, buf);
     free(buf);
@@ -1285,7 +1291,17 @@ static int fn_io_remove(struct fh_program *prog,
         return fh_set_error(prog, "Illegal parameter, expected filename:string");
     const char *filename = fh_get_string(&args[0]);
 
+#if defined(FH_OS_WINDOWS)
+    /* POSIX remove() deletes an empty directory as well as a file. The
+     * Windows C runtime's remove() is _unlink(), which refuses directories,
+     * so a directory goes to _rmdir() instead. */
+    struct _stat s;
+    const int err = (_stat(filename, &s) == 0 && (s.st_mode & _S_IFDIR))
+                        ? _rmdir(filename)
+                        : remove(filename);
+#else
     const int err = remove(filename);
+#endif
     if (err != 0)
         return fh_set_error(prog, "Couldn't remove file %s\n", filename);
 
@@ -2169,8 +2185,10 @@ static int fn_string_trim(struct fh_program *prog, struct fh_value *ret, struct 
 /*********** End String functions ***********/
 
 /*********** OS functions ***********/
-static long timedifference_usec(const struct timeval t0, const struct timeval t1) {
-    return (t1.tv_sec - t0.tv_sec) * 1000000.0 + (t1.tv_usec - t0.tv_usec);
+/* int64_t, not long: long is 32 bits on Windows, where a difference over
+ * about 35 minutes of microseconds would not fit. */
+static int64_t timedifference_usec(const struct timeval t0, const struct timeval t1) {
+    return (int64_t) (t1.tv_sec - t0.tv_sec) * 1000000 + (int64_t) (t1.tv_usec - t0.tv_usec);
 }
 
 static int fn_os_time(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {

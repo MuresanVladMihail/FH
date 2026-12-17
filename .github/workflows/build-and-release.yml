@@ -131,9 +131,46 @@ jobs:
           -Werror=implicit-int -Werror=int-conversion
           -Werror=incompatible-pointer-types"
 
+  # The cross-build above proves fh.exe links; this one runs it. UCRT64 links
+  # the Universal CRT, as MSVC builds do. MSYS2 has deprecated MINGW64, its
+  # msvcrt.dll environment, which leaves that runtime to the cross-build:
+  # compiled against, never run.
+  build-windows:
+    name: Build and test (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: make
+          pacboy: gcc:p
+
+      - name: Show compiler
+        run: gcc --version
+
+      # Same -Werror set as the cross-build. MSYS2's GCC is 14 or later, which
+      # already rejects these; the flags keep it so if the toolchain changes.
+      - name: Build
+        run: >-
+          make -j4 TARGETS=release
+          CC="gcc -Werror=implicit-function-declaration
+          -Werror=implicit-int -Werror=int-conversion
+          -Werror=incompatible-pointer-types"
+
+      - name: Run tests
+        run: ./run_tests.sh
+
   release:
     name: Create Release
-    needs: [version, build-and-test, build-macos]
+    needs: [version, build-and-test, build-macos, build-windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04
     permissions:

@@ -40,10 +40,14 @@ run_test() {
             ((PASSED++))
         else
             printf "${RED}[FAIL]${NC} %s (no 'ok' output)\n" "$test_name"
+            echo "$output" | tail -n 15 | sed 's/^/         /'
             ((FAILED++))
         fi
     else
         printf "${RED}[FAIL]${NC} %s (exit code $?)\n" "$test_name"
+        # The tail of what the test printed is usually the failed assertion,
+        # which is all a CI log has to go on.
+        echo "$output" | tail -n 15 | sed 's/^/         /'
         ((FAILED++))
     fi
 }

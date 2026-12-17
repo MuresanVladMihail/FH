@@ -84,9 +84,40 @@ fn test_mkdir_and_filetype() {
     io_remove(dir);
 }
 
+fn test_read_crlf() {
+    let path = "tests/crlf_test.txt";
+
+    safe_remove(path);
+
+    # Binary mode puts exactly these bytes on disk, whatever the system.
+    let fh = io_open(path, "wb");
+    io_write(fh, "first\r\nsecond\r\n\r\nlast\r\n");
+    assert(io_close(fh) == true);
+
+    # Binary mode reads them back untouched everywhere.
+    fh = io_open(path, "rb");
+    let raw = io_read(fh);
+    assert(io_close(fh) == true);
+    assert(raw == "first\r\nsecond\r\n\r\nlast\r\n", "binary read changed the bytes: " + raw);
+
+    # Text mode, the default, is where Windows turns every CRLF into LF, so
+    # fewer bytes come back than the file holds. Elsewhere it is binary mode.
+    fh = io_open(path, "r");
+    let text = io_read(fh);
+    assert(io_close(fh) == true);
+    if (os_getOS() == "windows") {
+        assert(text == "first\nsecond\n\nlast\n", "text read on Windows: " + text);
+    } else {
+        assert(text == raw, "text read changed the bytes: " + text);
+    }
+
+    safe_remove(path);
+}
+
 fn main() {
     test_write_seek_read();
     test_rename_and_remove();
     test_mkdir_and_filetype();
+    test_read_crlf();
     print("ok\n");
 }
