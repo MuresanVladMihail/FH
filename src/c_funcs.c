@@ -83,22 +83,24 @@ static const unsigned __int64 epoch = ((unsigned __int64) 116444736000000000ULL)
 /*
  * timezone information is stored outside the kernel so tzp isn't used anymore.
  *
- * Note: this function is not for Win32 high precision timing purpose. See
- * elapsed_time().
+ * GetSystemTimePreciseAsFileTime (Windows 8 and later) reads the clock to
+ * well under a microsecond. GetSystemTime, used here before, only moves once
+ * per scheduler tick, about 15.6 ms by default, and has no field finer than
+ * a millisecond: os_difftime() between two close os_time() calls came out 0.
  */
 int
 gettimeofday(struct timeval *tp, struct timezone *tzp) {
     FILETIME file_time;
-    SYSTEMTIME system_time;
     ULARGE_INTEGER ularge;
 
-    GetSystemTime(&system_time);
-    SystemTimeToFileTime(&system_time, &file_time);
+    GetSystemTimePreciseAsFileTime(&file_time);
     ularge.LowPart = file_time.dwLowDateTime;
     ularge.HighPart = file_time.dwHighDateTime;
 
-    tp->tv_sec = (uint64_t) ((ularge.QuadPart - epoch) / 10000000L);
-    tp->tv_usec = (uint64_t) (system_time.wMilliseconds * 1000);
+    /* 100 ns units since 1601 to seconds and microseconds since 1970. */
+    const unsigned __int64 since_epoch = ularge.QuadPart - epoch;
+    tp->tv_sec = (long) (since_epoch / 10000000ULL);
+    tp->tv_usec = (long) ((since_epoch % 10000000ULL) / 10ULL);
 
     return 0;
 }
@@ -2179,8 +2181,10 @@ static int fn_string_trim(struct fh_program *prog, struct fh_value *ret, struct 
 /*********** End String functions ***********/
 
 /*********** OS functions ***********/
-static long timedifference_usec(const struct timeval t0, const struct timeval t1) {
-    return (t1.tv_sec - t0.tv_sec) * 1000000.0 + (t1.tv_usec - t0.tv_usec);
+/* int64_t, not long: long is 32 bits on Windows, where a difference over
+ * about 35 minutes of microseconds would not fit. */
+static int64_t timedifference_usec(const struct timeval t0, const struct timeval t1) {
+    return (int64_t) (t1.tv_sec - t0.tv_sec) * 1000000 + (int64_t) (t1.tv_usec - t0.tv_usec);
 }
 
 static int fn_os_time(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {
