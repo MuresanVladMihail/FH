@@ -1,8 +1,4 @@
 #!/bin/sh
-CFLAGS="-fsanitize=address -g -O1" \
-LDFLAGS="-fsanitize=address" \
-make clean && make
-for a in tests/test_*.fh; do
-  echo "$a"
-  ./fh "$a"
-done
+set -eu
+cd "$(dirname "$0")"
+exec make TARGETS="${TARGETS:-debug_san}" test-suite

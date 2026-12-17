@@ -27,7 +27,9 @@ $ ./fh tests/mandelbrot.fh
 ```
 
 Run the test suite with `./run_tests.sh` (executes every `tests/test_*.fh`
-script through the real interpreter and checks its exit status).
+script through the real interpreter and checks its exit status). Run
+`./run_tests` for the same programs under ASan and UBSan, and `make test-gc`
+for the focused collector suite.
 
 ### Embedding FH
 

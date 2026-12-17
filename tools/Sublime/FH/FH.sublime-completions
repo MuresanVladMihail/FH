@@ -1044,6 +1044,51 @@
         "c",
         "FH constant"
       ]
+    },
+    {
+      "trigger": "getproto",
+      "contents": "getproto($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "os_clock",
+      "contents": "os_clock($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "os_monotonic",
+      "contents": "os_monotonic($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "pcall",
+      "contents": "pcall($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "setproto",
+      "contents": "setproto($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "sort",
+      "contents": "sort($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "string_ends_with",
+      "contents": "string_ends_with($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "string_rep",
+      "contents": "string_rep($0)",
+      "annotation": "FH"
+    },
+    {
+      "trigger": "string_starts_with",
+      "contents": "string_starts_with($0)",
+      "annotation": "FH"
     }
   ]
 }

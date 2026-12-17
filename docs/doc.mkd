@@ -773,9 +773,9 @@ json_stringify({"a": 1}, true);
 | Function | Description |
 |---|---|
 | `gc()` | Forces an immediate garbage collection. |
-| `gc_info()` | Returns the number of bytes currently allocated. |
-| `gc_pause(bool)` | Pauses (`true`) or resumes (`false`) automatic collection. |
-| `gc_frequency(bytes)` | Sets the allocation threshold (bytes, `>= 1000000`) that triggers an automatic collection. |
+| `gc_info()` | Returns bytes in allocated GC objects, including inline string and closure data. Excludes separate array/map buffers, cached pool blocks and native resources. |
+| `gc_pause(bool)` | Pauses (`true`) or resumes (`false`) collection, including explicit `gc()`. Allocations during a pause still count toward the next sweep. |
+| `gc_frequency(bytes)` | Sets the minimum bytes allocated between collections (default 1,000,000, accepts non-negative values). Automatic collection also waits for allocations to reach the size of the objects that survived the previous sweep. |
 
 ---
 

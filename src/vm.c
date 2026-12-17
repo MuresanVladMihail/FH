@@ -36,12 +36,20 @@ static inline int64_t fh_java_sar_i64(const int64_t a, const int64_t s) {
     return (int64_t) r;
 }
 
+// A concatenation result goes straight into a register. There is no
+// intervening allocation that would require a temporary C root.
+static inline struct fh_value vm_string(struct fh_program *prog, const char *text) {
+    struct fh_string *str = fh_make_string(prog, false, text);
+    if (!str) return fh_new_null();
+    return (struct fh_value){ .type = FH_VAL_STRING, .data.obj = str };
+}
+
 static inline struct fh_value fh_add_string_integer(struct fh_program *prog, struct fh_string *s, const int64_t num) {
     char buf[FH_MAXSHORTLEN];
     int n = snprintf(buf, sizeof(buf), "%s%lld", GET_OBJ_STRING_DATA(s), (long long) num);
 
     if (n >= 0 && n < (int) sizeof(buf)) {
-        return fh_new_string(prog, buf);
+        return vm_string(prog, buf);
     }
 
     /* fallback heap */
@@ -58,7 +66,7 @@ static inline struct fh_value fh_add_string_integer(struct fh_program *prog, str
 
     snprintf(heap, (size_t)n + 1, "%s%lld", GET_OBJ_STRING_DATA(s), (long long) num);
 
-    const struct fh_value v = fh_new_string(prog, heap);
+    const struct fh_value v = vm_string(prog, heap);
     free(heap);
     return v;
 }
@@ -68,7 +76,7 @@ static inline struct fh_value fh_add_string_float(struct fh_program *prog, struc
     int n = snprintf(buf, sizeof(buf), "%s%g", GET_OBJ_STRING_DATA(s), num);
 
     if (n >= 0 && n < (int) sizeof(buf)) {
-        return fh_new_string(prog, buf);
+        return vm_string(prog, buf);
     }
 
     /* fallback heap */
@@ -85,7 +93,7 @@ static inline struct fh_value fh_add_string_float(struct fh_program *prog, struc
 
     snprintf(heap, (size_t)n + 1, "%s%g", GET_OBJ_STRING_DATA(s), num);
 
-    const struct fh_value v = fh_new_string(prog, heap);
+    const struct fh_value v = vm_string(prog, heap);
     free(heap);
     return v;
 }
@@ -95,7 +103,7 @@ static inline struct fh_value fh_add_integer_string(struct fh_program *prog, con
     int n = snprintf(buf, sizeof(buf), "%lld%s", (long long) num, GET_OBJ_STRING_DATA(s));
 
     if (n >= 0 && n < (int) sizeof(buf)) {
-        return fh_new_string(prog, buf);
+        return vm_string(prog, buf);
     }
 
     if (n < 0) {
@@ -112,7 +120,7 @@ static inline struct fh_value fh_add_integer_string(struct fh_program *prog, con
     snprintf(heap, (size_t)n + 1, "%lld%s",
              (long long) num, GET_OBJ_STRING_DATA(s));
 
-    struct fh_value v = fh_new_string(prog, heap);
+    struct fh_value v = vm_string(prog, heap);
     free(heap);
     return v;
 }
@@ -122,7 +130,7 @@ static inline struct fh_value fh_add_float_string(struct fh_program *prog, const
     int n = snprintf(buf, sizeof(buf), "%g%s", num, GET_OBJ_STRING_DATA(s));
 
     if (n >= 0 && n < (int) sizeof(buf)) {
-        return fh_new_string(prog, buf);
+        return vm_string(prog, buf);
     }
 
     if (n < 0) {
@@ -139,7 +147,7 @@ static inline struct fh_value fh_add_float_string(struct fh_program *prog, const
     snprintf(heap, (size_t)n + 1, "%g%s",
              num, GET_OBJ_STRING_DATA(s));
 
-    struct fh_value v = fh_new_string(prog, heap);
+    struct fh_value v = vm_string(prog, heap);
     free(heap);
     return v;
 }
@@ -155,7 +163,7 @@ static inline struct fh_value fh_add_string_string_objs(struct fh_program *prog,
         char buf[FH_MAXSHORTLEN];
         memcpy(buf, sa, la);
         memcpy(buf + la, sb, lb + 1);
-        return fh_new_string(prog, buf);
+        return vm_string(prog, buf);
     }
 
     char *heap = malloc(len);
@@ -167,7 +175,7 @@ static inline struct fh_value fh_add_string_string_objs(struct fh_program *prog,
     memcpy(heap, sa, la);
     memcpy(heap + la, sb, lb + 1);
 
-    const struct fh_value v = fh_new_string(prog, heap);
+    const struct fh_value v = vm_string(prog, heap);
     free(heap);
     return v;
 }
@@ -181,7 +189,7 @@ static inline struct fh_value fh_add_string_string(struct fh_program *prog, cons
         char buf[FH_MAXSHORTLEN];
         memcpy(buf, sa, la);
         memcpy(buf + la, sb, lb + 1);
-        return fh_new_string(prog, buf);
+        return vm_string(prog, buf);
     }
 
     char *heap = malloc(len);
@@ -193,7 +201,7 @@ static inline struct fh_value fh_add_string_string(struct fh_program *prog, cons
     memcpy(heap, sa, la);
     memcpy(heap + la, sb, lb + 1);
 
-    const struct fh_value v = fh_new_string(prog, heap);
+    const struct fh_value v = vm_string(prog, heap);
     free(heap);
     return v;
 }
@@ -257,9 +265,22 @@ static int ensure_stack_size(struct fh_vm *vm, const size_t size) {
         return 0;
     const size_t new_size = (size + 1023u) & ~(size_t) 1023u;
 
-    void *new_stack = realloc(vm->stack, new_size * sizeof(struct fh_value));
-    if (!new_stack)
-        return vm_error_oom(vm);
+    struct fh_value *new_stack;
+    if (vm->open_upvals) {
+        // Open captures point into the old stack. Rebase them while both
+        // allocations are still valid, before freeing the original stack.
+        new_stack = malloc(new_size * sizeof(*new_stack));
+        if (!new_stack)
+            return vm_error_oom(vm);
+        memcpy(new_stack, vm->stack, vm->stack_size * sizeof(*new_stack));
+        for (struct fh_upval *uv = vm->open_upvals; uv; uv = uv->data.next)
+            uv->val = new_stack + (uv->val - vm->stack);
+        free(vm->stack);
+    } else {
+        new_stack = realloc(vm->stack, new_size * sizeof(*new_stack));
+        if (!new_stack)
+            return vm_error_oom(vm);
+    }
     vm->stack = new_stack;
     vm->stack_size = new_size;
     return 0;
@@ -388,17 +409,18 @@ int fh_call_vm_function(struct fh_vm *vm, struct fh_closure *closure,
     struct fh_vm_call_frame *prev_frame = call_frame_stack_top(&vm->call_stack);
     int ret_reg = prev_frame ? prev_frame->stack_top : 0;
 
-    ensure_stack_size(vm, ret_reg + n_args + 1);
+    if (ensure_stack_size(vm, ret_reg + n_args + 1) < 0)
+        return -1;
 
-    // memset(&vm->stack[ret_reg], 0, sizeof(struct fh_value));
     vm->stack[ret_reg].type = FH_VAL_NULL;
 
     if (args)
         memcpy(&vm->stack[ret_reg+1], args, n_args*sizeof(struct fh_value));
 
-    // if (n_args < closure->func_def->n_regs)
-    // memset(&vm->stack[ret_reg+1+n_args], 0,
-    // (closure->func_def->n_regs-n_args)*sizeof(struct fh_value));
+    // At the outermost entry the VM owns the arguments. A nested call
+    // must keep its C caller's temporary objects reachable.
+    if (!prev_frame)
+        vec_clear(&vm->prog->c_roots);
 
     if (!prepare_call(vm, closure, ret_reg, n_args))
         return -1;
@@ -740,10 +762,6 @@ int fh_run_vm(struct fh_vm *vm) {
     struct fh_vm_call_frame *frame = NULL;
     struct fh_value *stack = vm->stack;
 
-    /* Everything already anchored in prog->c_vals belongs to a C function
-     * further out that called back into the script; see CLEAR_C_VALS(). */
-    const size_t c_vals_floor = vm->prog->c_vals.length;
-
     uint32_t *pc = vm->pc;
     struct fh_value *reg_base = NULL;
     struct fh_value *const_base = NULL;
@@ -831,31 +849,7 @@ int fh_run_vm(struct fh_vm *vm) {
         [OPC_FORLOOP] = &&op_FORLOOP,
     };
 
-// C functions (and a few inline VM helpers, e.g. string concatenation)
-// anchor any string/array/map they create in prog->c_vals so it survives
-// a nested GC while it's still being built (see fh_new_string/
-// fh_new_array/fh_new_map). That anchor is only needed for the duration
-// of the single bytecode instruction that created it: by the time we're
-// back here to fetch the next instruction, any value worth keeping has
-// already been written into a VM register (itself a GC root), so it's
-// safe - and necessary, to avoid growing this vector for the life of the
-// program - to release every temp anchor added since the last dispatch.
-// Anchors below c_vals_floor were added by a C function further out -- one
-// that is still running, and that called back into the script (pcall(),
-// sort()). They are not this loop's to release: dropping them would leave
-// that function's half-built values unreachable while it is still building
-// them. No builtin allocates before calling back today; this makes sure the
-// first one that does is not a heap-corruption bug.
-#define CLEAR_C_VALS() do { \
-        if (vm->prog->c_vals.length > c_vals_floor) { \
-            for (size_t _cv_i = c_vals_floor; _cv_i < vm->prog->c_vals.length; _cv_i++) \
-                free(vm->prog->c_vals.data[_cv_i]); \
-            vm->prog->c_vals.length = c_vals_floor; \
-        } \
-    } while (0)
-
 #define DISPATCH() do { \
-        CLEAR_C_VALS(); \
         uint32_t instr__ = *pc++; \
         op   = GET_INSTR_OP(instr__); \
         ra_i = GET_INSTR_RA(instr__); \
@@ -984,6 +978,17 @@ op_GETEL: {
                 const struct fh_array *arr = GET_OBJ_ARRAY(rb->data.obj);
                 if (idx < arr->len) *ra = arr->items[idx];
                 else ra->type = FH_VAL_NULL;
+                break;
+            }
+            case FH_VAL_C_OBJ: {
+                struct fh_map *methods = fh_get_c_obj(rb)->methods;
+                if (!methods) {
+                    vm_error(vm, "invalid element access (non-container object)");
+                    goto user_err;
+                }
+                struct fh_value proto = { .type = FH_VAL_MAP, .data.obj = methods };
+                if (map_get_through_proto(vm, &proto, rc, ra) < 0)
+                    goto user_err;
                 break;
             }
             case FH_VAL_MAP: {
@@ -1593,13 +1598,16 @@ op_CALL: {
             c_ret.type = FH_VAL_NULL;
             c_ret.data.obj = NULL;
 
-            int r = ra->data.c_func(
+            const size_t root_base = vm->prog->c_roots.length;
+            // prepare_c_call can relocate the stack, including the callee.
+            int r = stack[ret_slot].data.c_func(
                 vm->prog,
                 &c_ret,
                 stack + new_frame->base,
                 (int) rb_i
             );
 
+            vm->prog->c_roots.length = root_base;
             call_frame_stack_pop(&vm->call_stack, NULL);
             if (r < 0) goto user_err;
 

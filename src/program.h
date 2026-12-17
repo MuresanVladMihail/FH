@@ -37,8 +37,8 @@ DECLARE_STACK(p_object_stack, union fh_object *);
 
 struct fh_program {
     char last_error_msg[512];
-    size_t gc_frequency;     // bytes allocated since last collection
-    size_t gc_live_bytes;    // bytes held by live objects (object structs only)
+    size_t gc_survivor_bytes; // live object bytes immediately after the last sweep
+    size_t gc_live_bytes;     // object allocations, including inline string and closure data
     size_t gc_collect_at;    // minimum bytes between collections (user-settable)
     bool gc_isPaused;
     bool gc_running;         // guards against a collection inside a collection
@@ -49,9 +49,8 @@ struct fh_program {
     struct fh_symtab src_file_names;
     struct named_c_func_stack c_funcs;
     struct fh_vm vm; // GC roots (VM stack)
-    //struct p_closure_stack global_funcs;   // GC roots (global functions)
-    vec_void_t pinned_objs; //struct p_object_stack pinned_objs;     // GC roots (temporarily pinned objects)
-    vec_void_t c_vals; // GC roots (values held by running C functions)
+    vec_void_t pinned_objs; // GC roots managed via the pin state
+    vec_t(union fh_object *) c_roots; // temporary roots owned by active C calls
     union fh_object *objects; // all created objects
     void *small_pool[FH_NUM_POOL_CLASSES]; // free lists for small allocations
     map_t(struct fh_closure*) global_funcs_map;
@@ -63,6 +62,8 @@ struct fh_program {
     struct fh_closure *globals_init;         // GC root
 
     map_void_t c_funcs_map;
+    /* Optional host hook. Called once on construction, never per method call. */
+    struct fh_map *(*c_obj_methods)(struct fh_program *, int, void *);
 };
 
 void *fh_load_dynamic_library(const char *path, struct fh_program *prog);

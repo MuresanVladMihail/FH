@@ -124,14 +124,12 @@ const char *fh_get_func_def_name(struct fh_func_def *func_def) {
 
 static void *fh_make_object(struct fh_program *prog, const bool pinned, const enum fh_value_type type,
                             const size_t size) {
-    // Adaptive GC trigger: collect only after allocating at least as many
-    // bytes as the live heap holds (and at least gc_collect_at). This keeps
-    // mark-and-sweep cost proportional to allocation instead of re-walking a
-    // large live heap every gc_collect_at bytes.
-    if (prog->gc_frequency >= prog->gc_collect_at &&
-        prog->gc_frequency >= prog->gc_live_bytes) {
+    // Between sweeps the heap only grows. Use the fixed survivor size as
+    // the adaptive floor so new allocations can eventually reach it.
+    const size_t growth = prog->gc_live_bytes - prog->gc_survivor_bytes;
+    if (!prog->gc_isPaused && growth >= prog->gc_collect_at &&
+        growth >= prog->gc_survivor_bytes) {
         fh_collect_garbage(prog);
-        prog->gc_frequency = 0;
     }
 
     union fh_object *obj = fh_pool_alloc(prog, size);
@@ -149,7 +147,6 @@ static void *fh_make_object(struct fh_program *prog, const bool pinned, const en
     prog->objects = obj;
     obj->header.type = type;
     obj->header.gc_bits = 0;
-    prog->gc_frequency += size;
     prog->gc_live_bytes += size;
 
     prog->alive_objects++;
@@ -216,6 +213,8 @@ struct fh_c_obj *fh_make_c_obj(struct fh_program *prog, bool pinned,
     o->gc_next_container = NULL;
     o->ptr = ptr;
     o->free_callback = callback;
+    o->methods = NULL;
+    o->retained = fh_new_null();
     return o;
 }
 
@@ -240,10 +239,20 @@ struct fh_string *fh_make_string(struct fh_program *prog, bool pinned, const cha
 /*************************************************************************
  * C INTERFACE FUNCTIONS
  *
- * The following functions create a new value and, if the value is an
- * object, add the object to the C temp array to keep it anchored
- * while the C function is running.
+ * Temporary strings, arrays and maps stay reachable until the C call
+ * returns. Their object headers already carry the value type.
  *************************************************************************/
+static struct fh_value keep_c_root(struct fh_program *prog, void *object) {
+    union fh_object *obj = object;
+    if (!obj)
+        return prog->null_value;
+    if (vec_push(&prog->c_roots, obj) != 0) {
+        fh_set_error(prog, "out of memory");
+        return prog->null_value;
+    }
+    return (struct fh_value){ .type = obj->header.type, .data.obj = obj };
+}
+
 /**
  * @brief fh_new_c_obj Maps a user defined pointer to a useful FH value
  * @param prog the program to which to bind the ptr
@@ -257,6 +266,12 @@ struct fh_value fh_new_c_obj(struct fh_program *prog, void *ptr, fh_c_obj_gc_cal
     if (!o) return prog->null_value;
 
     o->type = type;
+    if (prog->c_obj_methods) {
+        // The host may allocate while resolving the method table.
+        GC_PIN_OBJ(o);
+        o->methods = prog->c_obj_methods(prog, type, ptr);
+        GC_UNPIN_OBJ(o);
+    }
 
     return (struct fh_value){
         .type = FH_VAL_C_OBJ,
@@ -269,61 +284,15 @@ struct fh_value fh_new_string(struct fh_program *prog, const char *str) {
 }
 
 struct fh_value fh_new_string_n(struct fh_program *prog, const char *str, size_t str_len) {
-    struct fh_value *val = malloc(sizeof(struct fh_value));
-    if (!val) {
-        fh_set_error(prog, "out of memory");
-        return prog->null_value;
-    }
-    struct fh_string *s = fh_make_string_n(prog, false, str, str_len);
-    if (!s) {
-        // value_stack_pop(&prog->c_vals, NULL);
-        free(val);
-        return prog->null_value;
-    }
-    val->type = FH_VAL_STRING;
-    val->data.obj = s;
-
-    vec_push(&prog->c_vals, val);
-
-    return *val;
+    return keep_c_root(prog, fh_make_string_n(prog, false, str, str_len));
 }
 
 struct fh_value fh_new_array(struct fh_program *prog) {
-    struct fh_value *val = malloc(sizeof(struct fh_value));
-    if (!val) {
-        fh_set_error(prog, "out of memory");
-        return prog->null_value;
-    }
-    struct fh_array *arr = fh_make_array(prog, false);
-    if (!arr) {
-        free(val);
-        return prog->null_value;
-    }
-    val->type = FH_VAL_ARRAY;
-    val->data.obj = arr;
-
-    vec_push(&prog->c_vals, val);
-
-    return *val;
+    return keep_c_root(prog, fh_make_array(prog, false));
 }
 
 struct fh_value fh_new_map(struct fh_program *prog) {
-    struct fh_value *val = malloc(sizeof(struct fh_value));
-    if (!val) {
-        fh_set_error(prog, "out of memory");
-        return prog->null_value;
-    }
-    struct fh_map *map = fh_make_map(prog, false);
-    if (!map) {
-        free(val);
-        return prog->null_value;
-    }
-    val->type = FH_VAL_MAP;
-    val->data.obj = map;
-
-    vec_push(&prog->c_vals, val);
-
-    return *val;
+    return keep_c_root(prog, fh_make_map(prog, false));
 }
 
 const char *fh_type_to_str(struct fh_program *prog, enum fh_value_type type) {

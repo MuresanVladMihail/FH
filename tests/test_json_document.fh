@@ -1,0 +1,8 @@
+fn main() {
+    assert(!pcall(json_parse, "{} junk").ok);
+    assert(!pcall(json_parse, "[] {}").ok);
+    assert(json_parse(" [1] \r\n")[0] == 1);
+    let extreme = json_parse("[1e100,-1e100,9223372036854775808]");
+    assert(extreme[0] > 0 && extreme[1] < 0 && extreme[2] > 0);
+    print("ok\n");
+}

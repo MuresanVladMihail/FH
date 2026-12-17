@@ -120,11 +120,6 @@ void fh_free_program_objects(struct fh_program *prog) {
         fh_free_object(prog, o);
         o = next;
     }
-    for (size_t i = 0; i < prog->c_vals.length; i++) {
-        struct fh_value *val = prog->c_vals.data[i];
-        debug_obj("-> FREEING C_VAL", val);
-        free(val);
-    }
 }
 
 #define MARK_VALUE(gc, v) do { \
@@ -170,7 +165,9 @@ static void mark_object(struct fh_gc_state *gc, union fh_object *obj) {
             return;
 
         case FH_VAL_C_OBJ:
-            return; // treat as leaf (no children)
+            GET_OBJ_C_OBJ(obj)->gc_next_container = gc->container_list;
+            gc->container_list = obj;
+            return;
 
         case FH_VAL_NULL:
         case FH_VAL_BOOL:
@@ -274,6 +271,8 @@ static void mark_container_children(struct fh_gc_state *gc) {
             case FH_VAL_C_OBJ: {
                 struct fh_c_obj *o = GET_OBJ_C_OBJ(gc->container_list);
                 gc->container_list = o->gc_next_container;
+                if (o->methods) MARK_OBJECT(gc, o->methods);
+                MARK_VALUE(gc, &o->retained);
                 continue;
             }
 
@@ -376,8 +375,11 @@ static void gc_dbg_verify_roots(struct fh_program *prog) {
                     (int) i, prog->pinned_objs.data[i]);
     }
 
-    for (size_t i = 0; i < prog->c_vals.length; i++)
-        gc_dbg_check(prog, (struct fh_value *) prog->c_vals.data[i], "c_vals", (int) i);
+    for (size_t i = 0; i < prog->c_roots.length; i++) {
+        if (!gc_dbg_is_live(prog, prog->c_roots.data[i]))
+            fprintf(stderr, "GC ERROR: dangling root c_roots[%d] -> %p\n",
+                    (int) i, (void *) prog->c_roots.data[i]);
+    }
 
     for (const struct fh_upval *uv = prog->vm.open_upvals; uv; uv = uv->data.next) {
         if (!gc_dbg_is_live(prog, (const union fh_object *) uv)) {
@@ -466,18 +468,14 @@ static void mark_roots(struct fh_gc_state *gc, struct fh_program *prog) {
         MARK_OBJECT(gc, prog->vm.open_upvals);
 
     // mark pinned values
-    debug_log1("***** marking %d pinned values\n", prog->pinned_objs.length);
-    //  p_object_stack_size(&prog->pinned_objs));
-    //TODO: change this to vector
-    // stack_foreach(union fh_object *, *, o, &prog->pinned_objs) {
+    debug_log1("***** marking %zu pinned values\n", prog->pinned_objs.length);
     for (size_t i = 0; i < prog->pinned_objs.length; i++) {
         MARK_OBJECT(gc, (union fh_object*)prog->pinned_objs.data[i]);
     }
 
-    // mark C values
-    debug_log1("***** marking %d C tmp values\n", prog->c_vals.length);
-    for (size_t i = 0; i < prog->c_vals.length; i++) {
-        MARK_VALUE(gc, (struct fh_value*) prog->c_vals.data[i]);
+    debug_log1("***** marking %zu C roots\n", prog->c_roots.length);
+    for (size_t i = 0; i < prog->c_roots.length; i++) {
+        MARK_OBJECT(gc, prog->c_roots.data[i]);
     }
 }
 
@@ -513,6 +511,7 @@ void fh_collect_garbage(struct fh_program *prog) {
     debug_log("== STARTING GC ==================\n");
     mark(&gc, prog);
     sweep(&gc, prog);
+    prog->gc_survivor_bytes = prog->gc_live_bytes;
     debug_log("== GC DONE ======================\n");
 
     prog->gc_running = false;

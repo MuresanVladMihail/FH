@@ -190,3 +190,10 @@ clean:
 	rm -f fh src/*.o *~ src/lib/*.o src/map/*.o tests/dynamic_libraries/*.so
 
 .PHONY: $(TARGETS) build clean check test dump_exported_symbols dynamic_lib_test install uninstall
+
+.PHONY: test-gc test-suite
+test-gc: fh
+	@set -e; for test in tests/test_*gc*.fh; do echo "$$test"; ./fh "$$test"; done
+
+test-suite: fh
+	@set -e; for test in tests/test_*.fh; do echo "$$test"; ./fh "$$test"; done

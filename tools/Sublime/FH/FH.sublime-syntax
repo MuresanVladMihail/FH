@@ -18,13 +18,13 @@ variables:
 
   # Built-in functions registered in src/c_funcs.c (fh_std_c_funcs[]),
   # plus the `len` / `append` intrinsics inlined by src/compiler.c.
-  builtin_core: 'append|assert|contains_key|delete|docstring|error|eval|getversion|has|len|next_key|print|printf|println|reserve|reset|tointeger|tonumber|tostring|type'
+  builtin_core: 'append|assert|contains_key|delete|docstring|error|eval|getproto|getversion|has|len|next_key|pcall|print|printf|println|reserve|reset|setproto|sort|tointeger|tonumber|tostring|type'
   builtin_gc: 'gc|gc_frequency|gc_info|gc_pause'
   builtin_io: 'io_close|io_filetype|io_mkdir|io_open|io_read|io_remove|io_rename|io_scan_line|io_seek|io_tar_close|io_tar_list|io_tar_open|io_tar_read|io_tar_write_data|io_tar_write_finalize|io_tar_write_header|io_write'
   builtin_json: 'json_parse|json_stringify'
   builtin_math: 'math_abs|math_acos|math_asin|math_atan|math_atan2|math_bcrypt_gen_salt|math_bcrypt_hashpw|math_ceil|math_clamp|math_cos|math_cosh|math_deg|math_exp|math_floor|math_flt_epsilon|math_fmod|math_frexp|math_huge|math_ldexp|math_log|math_log10|math_max|math_maxval|math_md5|math_min|math_modf|math_pi|math_pow|math_rad|math_random|math_randomseed|math_sin|math_sinh|math_sqrt|math_tan|math_tanh'
-  builtin_os: 'os_command|os_difftime|os_getenv|os_getOS|os_localtime|os_time'
-  builtin_string: 'string_char|string_find|string_format|string_join|string_lower|string_match|string_reverse|string_slice|string_split|string_substr|string_trim|string_upper'
+  builtin_os: 'os_clock|os_command|os_difftime|os_getOS|os_getenv|os_localtime|os_monotonic|os_time'
+  builtin_string: 'string_char|string_ends_with|string_find|string_format|string_join|string_lower|string_match|string_rep|string_reverse|string_slice|string_split|string_starts_with|string_substr|string_trim|string_upper'
   builtin: '{{builtin_core}}|{{builtin_gc}}|{{builtin_io}}|{{builtin_json}}|{{builtin_math}}|{{builtin_os}}|{{builtin_string}}'
 
   # Single-line string literals, used only in lookaheads (map keys).

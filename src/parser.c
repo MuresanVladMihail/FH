@@ -1445,12 +1445,12 @@ static struct fh_p_expr *parse_func(struct fh_parser *p) {
     if (!func)
         return NULL;
     func->data.func.n_params = n_params;
-    func->data.func.params = (fh_symbol_id *) ((char *) func + sizeof(struct fh_p_expr));
-    memcpy(func->data.func.params, params, n_params * sizeof(fh_symbol_id));
-
-    // Copy default values array
-    func->data.func.default_values = (struct fh_p_expr **) ((char *) func->data.func.params + n_params * sizeof(fh_symbol_id));
-    memcpy(func->data.func.default_values, defaults, n_params * sizeof(struct fh_p_expr *));
+    // Place pointers first. An odd count of 32-bit symbols would otherwise
+    // leave the pointer array misaligned on 64-bit hosts.
+    func->data.func.default_values = (struct fh_p_expr **)(func + 1);
+    func->data.func.params = (fh_symbol_id *)(func->data.func.default_values + n_params);
+    memcpy(func->data.func.params, params, n_params * sizeof(*params));
+    memcpy(func->data.func.default_values, defaults, n_params * sizeof(*defaults));
 
     if (!opt_paranthesis && get_token(p, &tok) < 0)
         return NULL;
