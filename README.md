@@ -2,10 +2,64 @@
 
 # FH
 
-FH is designed to be embedded inside native applications (e.g. game engines),
-where scripts are sandboxed, deterministic, and tightly integrated with C code.
+FH is a small, fast scripting language for embedding in native applications,
+especially game engines. Scripts compile to bytecode and run on a
+register-based virtual machine with a garbage collector. The interpreter is
+C99 with no external runtime dependencies. FH is the default scripting
+language of [CLove](https://github.com/MuresanVladMihail/CLove).
+
+```
+let Ship = {
+    "move": fn(self, dt) { self.x = self.x + self.speed * dt; return self; },
+    "describe": fn(self) { let name = self.name; return "${name} at x=" + self.x; },
+};
+
+fn new_ship(name, speed = 2.5) {
+    return setproto({"name": name, "x": 0, "speed": speed}, Ship);
+}
+
+fn main() {
+    let fleet = [new_ship("Kestrel"), new_ship("Pike", 4)];
+    for (let i = 0; i < len(fleet); i++) {
+        fleet[i]:move(2);
+    }
+    sort(fleet, fn(a, b) { return a.x > b.x; });
+    printf("%s\n", fleet[0]:describe());           # Pike at x=8
+
+    let save = json.parse(json.stringify({"best": fleet[0].name}));
+    printf("%s\n", string.upper(save.best));       # PIKE
+
+    let r = pcall(json.parse, "{ not json");
+    if (!r.ok) {
+        print("bad save file, using defaults\n");
+    }
+}
+```
+
+## Made with FH
+
+[CLove](https://github.com/MuresanVladMihail/CLove), a 2D game framework in C,
+uses FH as its default scripting language. Its level editor is written in FH:
+about 8,000 lines in 20 files, with a hierarchy, an inspector, undo/redo, tile
+painting, Box2D bodies and JSON scenes.
+
+<p align="center">
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/editor"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_editor.png" width="100%" alt="CLove's 2D level editor, written in FH"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/particles"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_particles.png" width="49%" alt="A particle system, driven from FH"></a>
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/physics"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_physics.png" width="49%" alt="Box2D physics, driven from FH"></a>
+</p>
+<p align="center"><sub>The editor, particles and physics examples from <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh">CLove's FH examples</a>.</sub></p>
 
 ## Getting Started
+
+### Download
+
+Each release has prebuilt `fh` binaries on the
+[Releases page](https://github.com/MuresanVladMihail/FH/releases), for Linux
+amd64 (glibc and musl) and macOS (Intel and Apple Silicon). The current
+release is 1.0.rc6, a pre-release.
 
 ### Build
 
@@ -26,10 +80,18 @@ modes, and `CLAUDE.md` for the full list of build/test commands.
 $ ./fh tests/mandelbrot.fh
 ```
 
-Run the test suite with `./run_tests.sh` (executes every `tests/test_*.fh`
-script through the real interpreter and checks its exit status). Run
-`./run_tests` for the same programs under ASan and UBSan, and `make test-gc`
-for the focused collector suite.
+Arguments after the file name go to the script. `./fh -e STRING` runs a
+string, `./fh -p PATH` runs a `.fhpack` project, `-d` dumps the bytecode,
+`-o` dumps the documentation of every function, and `-h` lists the rest.
+
+### Test
+
+```text
+$ ./run_tests.sh                               # every tests/test_*.fh, release build
+$ ./run_tests                                  # the same programs under ASan and UBSan
+$ make test-gc                                 # the focused collector suite
+$ make TARGETS=gcdebug && ./run_tests.sh       # ASan plus a GC root verifier
+```
 
 ### Embedding FH
 
@@ -54,12 +116,42 @@ file, an in-memory string, or a `.fhpack` archive) into a `fh_program`; and
 `struct fh_value`s. See `src/main.c` for a complete, real usage of this
 sequence (it's how the `fh` CLI itself runs scripts).
 
+Strings, arrays and maps that a C function creates with `fh_new_string`,
+`fh_new_array` or `fh_new_map` stay reachable until that function returns. To
+keep one longer, store it where the collector sees it (a global, or a map the
+script holds) or pin it. `CLAUDE.md` describes the collector's roots in
+detail.
+
+## The Language at a Glance
+
+- **Values:** `null`, booleans, integers and floats (separate types), strings,
+  arrays, maps, closures, C functions and C objects.
+- **Variables:** `let` declares a local, or a global at the top level. A
+  global's initializer is ordinary code that runs when the file loads.
+- **Functions:** default parameters, `: "docstrings"`, and closures that
+  capture variables.
+- **Objects:** either a closure that returns a map of functions, or a
+  prototype set with `setproto()` and called with `obj:method()`.
+- **Syntax extras:** string interpolation (`"${name}"`) and optional
+  chaining (`m?.["key"]`).
+- **Errors:** `error()` and `assert()` raise them, and `pcall()` catches
+  them. An uncaught error prints a full traceback.
+- **Multiple files:** `include` joins several files, and a `.fhpack` archive
+  runs with `fh -p`.
+
+The full reference is [`docs/doc.mkd`](docs/doc.mkd).
+
 ## Standard Library
 
 FH's built-in functions (`string_*`, `math_*`, `io_*`, `os_*`, `json_*`,
-plus core helpers like `len`, `append`, `has`, `type`, `assert`, `error`, and
-GC controls) are documented with parameters, return values and examples in
-[`docs/doc.mkd`](docs/doc.mkd).
+plus core helpers like `len`, `append`, `has`, `type`, `assert`, `error`,
+`pcall`, `sort`, and GC controls) are documented with parameters, return
+values and examples in [`docs/doc.mkd`](docs/doc.mkd). The library includes:
+- regular expressions;
+- reading and writing tar archives;
+- bcrypt and MD5;
+- an mt19937 random generator;
+- JSON parsing and pretty-printing.
 
 The prefixed families can also be written with a dot: `math.sin(x)`,
 `string.split(s, ",")`, `io.tar.open(path)`, `json.parse(text)`. Both
@@ -79,27 +171,17 @@ You can build and test `fh` using Docker (Alpine or Debian) without installing l
 ./build_docker.sh debian test
 ```
 
-## Features
-
-- compilation to bytecode
-- register-based VM.
-- simple mark-and-sweep garbage collector
-- full closures
-- dynamic typing with `null`, `boolean`, `number`, `string`, `array`,
-  `map`, `closure` `c_func` and `c user defined objects`
-- simple standard library
-- simple regex support
-- simple tar support
-- own packaging format
-- hashing algorithms: bcrypt and md5
-- uses fast and uniform random generator, mt19937
-
 ## Implementation Notes
 
-- register-based virtual machine (fast dispatch with computed goto)
-- bytecode compiler with type hints
-- compact (~10k lines of C)
-- no external runtime dependencies
+- **Virtual machine:** register-based, with computed-goto dispatch.
+- **Compiler:** a bytecode compiler with type hints. When it knows the types,
+  it emits integer- or float-specific instructions.
+- **Garbage collector:** mark-and-sweep. It collects once the heap has grown
+  by at least `gc_frequency()` bytes, and by as much as survived the last
+  sweep. Small objects come from a pool allocator.
+- **Size:** about 17k lines of C, plus the vendored cJSON, regex, tar, crypto,
+  map and vector code.
+- **Dependencies:** none at run time.
 
 ## Error Reporting
 
@@ -225,7 +307,7 @@ fn fib(n)
 }
 
 fn main() {
-    printf("%f\n", fib(35));
+    printf("%d\n", fib(35));
 }
 ```
 
@@ -250,7 +332,7 @@ The built-in lists and documentation in all of them are generated by
 
 Copyright (c) 2019-2026 Mureşan Vlad Mihail
 
-Contact Info <muresanvladmihail@gmail.com
+Contact Info <muresanvladmihail@gmail.com>
 
 Permission is granted to anyone to use this software for any purpose,
 including commercial applications, and to alter it and redistribute it
