@@ -4,17 +4,25 @@
 #include <math.h>
 #include <stdint.h>
 
-#ifdef _WIN32
+/* MSVC's C mode had no `inline` keyword. MinGW's gcc does, and there
+ * __forceinline expands to `extern __inline__ ...`, so `static inline` below
+ * would name two storage classes. */
+#if defined(_MSC_VER)
 #define inline __forceinline
 #endif
 
 #define RK_STATE_LEN 624
 
+/* The generator's own constants, for mt19937.c and mt19937-jump.c only:
+ * this header reaches fh.h, and macros named N or M there break every header
+ * included after it that uses those names (the Windows headers do). */
+#ifdef MT19937_INTERNAL
 #define N 624
 #define M 397
 #define MATRIX_A 0x9908b0dfUL
 #define UPPER_MASK 0x80000000UL
 #define LOWER_MASK 0x7fffffffUL
+#endif
 
 typedef struct s_mt19937_state {
   uint32_t key[RK_STATE_LEN];

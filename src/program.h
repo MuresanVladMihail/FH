@@ -16,7 +16,7 @@
 
 #ifdef FH_OS_UNIX
 #include <dlfcn.h> /* used for dlopen */
-#elif FH_OS_WINDOWS
+#elif defined(FH_OS_WINDOWS)
 #include <windows.h>
 #endif
 

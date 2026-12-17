@@ -1,3 +1,4 @@
+#define MT19937_INTERNAL
 #include "mt19937-jump.h"
 #include "mt19937.h"
 
