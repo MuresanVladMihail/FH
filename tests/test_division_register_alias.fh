@@ -1,0 +1,19 @@
+# The compiler can reuse either input register for the result.
+fn normalise(speed, stride) {
+    speed = speed / stride;
+    return speed;
+}
+
+fn inverse(speed, stride) {
+    stride = speed / stride;
+    return stride;
+}
+
+fn main() {
+    let rules = {"walkMps":5};
+    assert(normalise(rules.walkMps,math_sqrt(1))==5.0);
+    assert(normalise(rules.walkMps,2)==2.5);
+    assert(normalise(-5,2.0)==-2.5);
+    assert(inverse(5.0,2)==2.5);
+    print("ok\n");
+}

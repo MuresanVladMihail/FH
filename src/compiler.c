@@ -2101,98 +2101,43 @@ static int compile_test(struct fh_compiler *c, struct fh_p_expr *test, bool inve
     return 0;
 }
 
-static int compile_if(struct fh_compiler *c, const struct fh_src_loc loc, const struct fh_p_stmt_if *stmt_if) {
-    if (compile_test(c, stmt_if->test, false) < 0)
+static int compile_branch(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p_expr *test,
+                          struct fh_p_stmt *body, int *exit_jump) {
+    if (compile_test(c, test, false) < 0)
         return -1;
     free_tmp_regs(c, loc);
 
-    /* In case the test failed jump to else if or else */
-    int addr_jmp_if_false = get_cur_pc(c, loc);
+    int on_false = get_cur_pc(c, loc);
+    if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, 0, 0)) < 0 || compile_stmt(c, body) < 0)
+        return -1;
+
+    *exit_jump = get_cur_pc(c, loc);
     if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, 0, 0)) < 0)
         return -1;
+    return set_jmp_target(c, loc, on_false, get_cur_pc(c, loc));
+}
 
-    /* Compile the true statement */
-    if (compile_stmt(c, stmt_if->true_stmt) < 0)
+static int compile_if(struct fh_compiler *c, struct fh_src_loc loc,
+                      const struct fh_p_stmt_if *stmt) {
+    if (stmt->num_elif_stmts > FH_MAX_NESTED_ELIF)
+        return fh_compiler_error(c, loc, "Too many elif statements");
+
+    int exits[1 + FH_MAX_NESTED_ELIF];
+    if (compile_branch(c, loc, stmt->test, stmt->true_stmt, &exits[0]) < 0)
+        return -1;
+    for (size_t i = 0; i < stmt->num_elif_stmts; ++i) {
+        const struct fh_p_stmt_elif *branch = &stmt->elif_stmt[i]->data.stmt_elif;
+        if (compile_branch(c, loc, branch->test, branch->stmt, &exits[i + 1]) < 0)
+            return -1;
+    }
+    if (stmt->false_stmt && compile_stmt(c, stmt->false_stmt) < 0)
         return -1;
 
-    /* If the true statement has been executed jump to end of if*/
-    const int addr_jmp_if_end = get_cur_pc(c, loc);
-    if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, 0, 0)) < 0)
-        return -1;
-
-    /* Compile "else if" and "else" */
-    if (stmt_if->num_elif_stmts > 0) {
-        if (stmt_if->num_elif_stmts >= FH_MAX_NESTED_ELIF) {
-            return fh_compiler_error(c, loc, "Cannot compile more than 32 elif statements");
-        }
-
-        /* Jump to "else if" if "if" returns false */
-        if (set_jmp_target(c, loc, addr_jmp_if_false, get_cur_pc(c, loc)) < 0)
+    // Every taken branch skips the remaining tests, even without a final else.
+    int end = get_cur_pc(c, loc);
+    for (size_t i = 0; i <= stmt->num_elif_stmts; ++i) {
+        if (set_jmp_target(c, loc, exits[i], end) < 0)
             return -1;
-
-        int addr_jmp_elif_end[stmt_if->num_elif_stmts];
-        size_t elif_curr = 0;
-        while (elif_curr < stmt_if->num_elif_stmts) {
-            struct fh_p_stmt_elif stmt_elif = stmt_if->elif_stmt[elif_curr]->data.stmt_elif;
-            if (compile_test(c, stmt_elif.test, false) < 0)
-                return -1;
-            free_tmp_regs(c, loc);
-
-            //printf("Total elifs statements: %zu", stmt_if->num_elif_stmts);
-
-            int addr_jmp_elif_false = get_cur_pc(c, loc);
-            if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, 0, 0)) < 0)
-                return -1;
-
-            if (compile_stmt(c, stmt_elif.stmt) < 0)
-                return -1;
-
-            addr_jmp_elif_end[elif_curr] = get_cur_pc(c, loc);
-            if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, 0, 0)) < 0)
-                return -1;
-
-            if (set_jmp_target(c, loc, addr_jmp_elif_false, get_cur_pc(c, loc)) < 0)
-                return -1;
-
-            elif_curr++;
-        }
-
-        /* Jump to "else" or exit when "if" returns true */
-        if (set_jmp_target(c, loc, addr_jmp_if_end, get_cur_pc(c, loc)) < 0)
-            return -1;
-
-        /* Check if we have to parse an else statement */
-        if (stmt_if->false_stmt) {
-            if (compile_stmt(c, stmt_if->false_stmt) < 0)
-                return -1;
-
-            if (set_jmp_target(c, loc, addr_jmp_if_end, get_cur_pc(c, loc)) < 0)
-                return -1;
-
-            size_t i = 0;
-            while (i < elif_curr) {
-                if (set_jmp_target(c, loc, addr_jmp_elif_end[i], get_cur_pc(c, loc)) < 0)
-                    return -1;
-                i++;
-            }
-        }
-    } else {
-        /* When we don't have an "else if" and the "if" returns false jump to the end of the block which
-         * may contain an "else" or not */
-        if (set_jmp_target(c, loc, addr_jmp_if_false, get_cur_pc(c, loc)) < 0)
-            return -1;
-
-        /* Check to see if we have "else" statement and parse it */
-        if (stmt_if->false_stmt) {
-            if (set_jmp_target(c, loc, addr_jmp_if_false, get_cur_pc(c, loc)) < 0)
-                return -1;
-
-            if (compile_stmt(c, stmt_if->false_stmt) < 0)
-                return -1;
-
-            if (set_jmp_target(c, loc, addr_jmp_if_end, get_cur_pc(c, loc)) < 0)
-                return -1;
-        }
     }
     return 0;
 }
