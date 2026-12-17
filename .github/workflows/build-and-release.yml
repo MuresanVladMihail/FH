@@ -131,16 +131,13 @@ jobs:
           -Werror=implicit-int -Werror=int-conversion
           -Werror=incompatible-pointer-types"
 
-  # The cross-build above proves fh.exe links; this one runs it. Both C
-  # runtimes MinGW targets are covered: UCRT64 links the Universal CRT, as
-  # MSVC builds do, MINGW64 the older msvcrt.dll the cross-compiler uses.
+  # The cross-build above proves fh.exe links; this one runs it. UCRT64 links
+  # the Universal CRT, as MSVC builds do. MSYS2 has deprecated MINGW64, its
+  # msvcrt.dll environment, which leaves that runtime to the cross-build:
+  # compiled against, never run.
   build-windows:
-    name: Build and test (Windows, ${{ matrix.msystem }})
+    name: Build and test (Windows)
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        msystem: [UCRT64, MINGW64]
     defaults:
       run:
         shell: msys2 {0}
@@ -151,7 +148,7 @@ jobs:
       - name: Set up MSYS2
         uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
         with:
-          msystem: ${{ matrix.msystem }}
+          msystem: UCRT64
           update: true
           install: make
           pacboy: gcc:p
@@ -173,7 +170,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [version, build-and-test, build-macos]
+    needs: [version, build-and-test, build-macos, build-windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04
     permissions:
