@@ -131,6 +131,46 @@ jobs:
           -Werror=implicit-int -Werror=int-conversion
           -Werror=incompatible-pointer-types"
 
+  # The cross-build above proves fh.exe links; this one runs it. Both C
+  # runtimes MinGW targets are covered: UCRT64 links the Universal CRT, as
+  # MSVC builds do, MINGW64 the older msvcrt.dll the cross-compiler uses.
+  build-windows:
+    name: Build and test (Windows, ${{ matrix.msystem }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        msystem: [UCRT64, MINGW64]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: make
+          pacboy: gcc:p
+
+      - name: Show compiler
+        run: gcc --version
+
+      # Same -Werror set as the cross-build. MSYS2's GCC is 14 or later, which
+      # already rejects these; the flags keep it so if the toolchain changes.
+      - name: Build
+        run: >-
+          make -j4 TARGETS=release
+          CC="gcc -Werror=implicit-function-declaration
+          -Werror=implicit-int -Werror=int-conversion
+          -Werror=incompatible-pointer-types"
+
+      - name: Run tests
+        run: ./run_tests.sh
+
   release:
     name: Create Release
     needs: [version, build-and-test, build-macos]
