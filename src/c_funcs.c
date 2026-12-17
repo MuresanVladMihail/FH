@@ -1285,7 +1285,17 @@ static int fn_io_remove(struct fh_program *prog,
         return fh_set_error(prog, "Illegal parameter, expected filename:string");
     const char *filename = fh_get_string(&args[0]);
 
+#if defined(FH_OS_WINDOWS)
+    /* POSIX remove() deletes an empty directory as well as a file. The
+     * Windows C runtime's remove() is _unlink(), which refuses directories,
+     * so a directory goes to _rmdir() instead. */
+    struct _stat s;
+    const int err = (_stat(filename, &s) == 0 && (s.st_mode & _S_IFDIR))
+                        ? _rmdir(filename)
+                        : remove(filename);
+#else
     const int err = remove(filename);
+#endif
     if (err != 0)
         return fh_set_error(prog, "Couldn't remove file %s\n", filename);
 
