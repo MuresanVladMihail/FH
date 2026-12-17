@@ -97,6 +97,10 @@ struct fh_c_obj {
     union fh_object *gc_next_container;
     void *ptr;
     fh_c_obj_gc_callback free_callback;
+    /* Optional shared method table and a strong edge to an owned resource.
+     * Both participate in tracing just like ordinary FH fields. */
+    struct fh_map *methods;
+    struct fh_value retained;
     /* *Not* used by the language.
      * It may be used by the C user API to
      * identify more easily the object */

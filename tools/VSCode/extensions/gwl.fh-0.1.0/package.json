@@ -1,21 +1,30 @@
 {
   "name": "fh",
   "displayName": "FH Script Language",
-  "description": "A small embedded script language.",
-  "version": "0.1.0",
-  "publisher": "Mureşan Vlad Mihail",
+  "description": "FH syntax highlighting, completions and hover documentation for the built-ins, including the math., string., io., os. and json. namespaces.",
+  "version": "0.2.0",
+  "publisher": "murii",
   "engines": {
     "vscode": "^1.80.0"
   },
   "categories": [
     "Programming Languages"
   ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:fh"
+  ],
   "contributes": {
     "languages": [
       {
         "id": "fh",
-        "aliases": ["FH", "fh"],
-        "extensions": [".fh"],
+        "aliases": [
+          "FH",
+          "fh"
+        ],
+        "extensions": [
+          ".fh"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],

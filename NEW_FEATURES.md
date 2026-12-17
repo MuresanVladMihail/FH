@@ -1,6 +1,6 @@
 # New Features Implementation Summary
 
-## ✅ Completed Features (12/12)
+## ✅ Completed Features (14/14)
 
 ### 1. String Interpolation
 
@@ -446,6 +446,66 @@ across four seeds under both `gcdebug` and asan.
 
 ---
 
+### 13. The collector keeps up with allocation
+
+These fixes come from CLove, which keeps a copy of FH (CLove PRs #27 and
+#28).
+
+- **Collection trigger.** A collection now starts once the heap has grown
+  by `gc_frequency()` bytes and by as much as survived the last sweep.
+  The old trigger compared the bytes allocated since the last sweep with
+  the live bytes, and the live bytes included those same bytes. After the
+  first automatic collection that left any survivor, no automatic
+  collection ran again, and the heap only grew.
+- **Temporary C values.** Strings, arrays and maps that a C function
+  creates are kept as plain pointers in `prog->c_roots`, for the length of
+  that call. They used to be one `malloc` each, released at every
+  instruction dispatch.
+- **VM.** Open upvalues are rebased when the VM stack grows.
+- **C objects.** A C object can carry a method map and a retained value.
+
+| Workload (Apple M3 Max) | Before | After |
+|---|---|---|
+| 1M iterations allocating a map, an array and two strings | 0.45 s, 734 MB peak | 0.20 s, 7 MB |
+| 400k calls of `string_upper`, `string_split`, `string_trim`, `json_parse` | 0.40 s, 415 MB | 0.22 s, 5 MB |
+| `tests/benchmarks/object_creations` | 0.63 s, 1249 MB | 0.61 s, 720 MB |
+| `tests/benchmarks/mandel` | 1.09 s | 1.01 s |
+
+`function_calls` and `game_logic` run at the same speed as before.
+
+**Files Modified:** `src/gc.c`, `src/vm.c`, `src/value.c`, `src/value.h`,
+`src/program.c`, `src/program.h`, `src/parser.c`, `src/c_funcs.c`
+
+---
+
+### 14. `math.sin`: the standard library in namespaces
+
+Every `math_*`, `string_*`, `io_*`, `os_*` and `json_*` function can also be
+written with a dot, the way CLove now writes `love.graphics.draw`:
+
+```fh
+let parts = string.split("a,b,c", ",");
+let doc   = json.parse(text);
+let tar   = io.tar.open("game.fhpack");   # io_tar_* lives under io.tar
+let sin   = math.sin;                     # a local makes hot loops cheap
+```
+
+Both spellings name the same C function (`math.sin == math_sin`). `gc_*`
+stays flat, because `gc` is a function. A script's own global or function
+named `json`, `string`, etc. still takes that name over. A namespaced call
+looks the function up in a map: 5M calls take about 0.12 s, against 0.05 s
+for `math_sin` or a local copy.
+
+The editors in `tools/` know both spellings. VS Code, Cursor and Sublime
+also complete the fields after `math.` and show each built-in's documentation
+on hover. `tools/gen_editor_support.py` keeps them in step with
+`src/c_funcs.c` and `docs/doc.mkd`.
+
+**Files Modified:** `src/c_funcs.c`, `src/compiler.c`, `src/program.c`,
+`src/program.h`, `src/fh_internal.h`, `docs/doc.mkd`, `tools/`
+
+---
+
 ## All Features Completed! 🎉
 
 ---
@@ -490,6 +550,9 @@ Full test suite (all passing):
 - **JSON Support:** Minimal (~500 lines, cJSON is highly optimized)
 - **Error Suggestions:** Compile-time only (no runtime cost)
 - **Assert Messages:** Negligible (only on assertion failure)
+- **Namespaces:** Only when used: a map lookup per call (see feature 14)
+- **Collector:** Allocation-heavy code is about twice as fast and stays small
+  (see feature 13)
 
 ---
 

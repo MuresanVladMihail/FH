@@ -2,879 +2,6 @@
   "scope": "source.fh - comment - string",
   "completions": [
     {
-      "trigger": "append",
-      "contents": "append($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "assert",
-      "contents": "assert($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "contains_key",
-      "contents": "contains_key($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "delete",
-      "contents": "delete($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "docstring",
-      "contents": "docstring($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "error",
-      "contents": "error($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "eval",
-      "contents": "eval($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "gc",
-      "contents": "gc()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH gc"
-      ]
-    },
-    {
-      "trigger": "gc_frequency",
-      "contents": "gc_frequency($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH gc"
-      ]
-    },
-    {
-      "trigger": "gc_info",
-      "contents": "gc_info()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH gc"
-      ]
-    },
-    {
-      "trigger": "gc_pause",
-      "contents": "gc_pause($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH gc"
-      ]
-    },
-    {
-      "trigger": "getversion",
-      "contents": "getversion()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "has",
-      "contents": "has($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "io_close",
-      "contents": "io_close($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_filetype",
-      "contents": "io_filetype($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_mkdir",
-      "contents": "io_mkdir($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_open",
-      "contents": "io_open($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_read",
-      "contents": "io_read($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_remove",
-      "contents": "io_remove($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_rename",
-      "contents": "io_rename($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_scan_line",
-      "contents": "io_scan_line()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_seek",
-      "contents": "io_seek($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "io_tar_close",
-      "contents": "io_tar_close($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_tar_list",
-      "contents": "io_tar_list($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_tar_open",
-      "contents": "io_tar_open($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_tar_read",
-      "contents": "io_tar_read($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_tar_write_data",
-      "contents": "io_tar_write_data($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_tar_write_finalize",
-      "contents": "io_tar_write_finalize($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_tar_write_header",
-      "contents": "io_tar_write_header($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH tar"
-      ]
-    },
-    {
-      "trigger": "io_write",
-      "contents": "io_write($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH io"
-      ]
-    },
-    {
-      "trigger": "json_parse",
-      "contents": "json_parse($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH json"
-      ]
-    },
-    {
-      "trigger": "json_stringify",
-      "contents": "json_stringify($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH json"
-      ]
-    },
-    {
-      "trigger": "len",
-      "contents": "len($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "math_abs",
-      "contents": "math_abs($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_acos",
-      "contents": "math_acos($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_asin",
-      "contents": "math_asin($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_atan",
-      "contents": "math_atan($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_atan2",
-      "contents": "math_atan2($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_bcrypt_gen_salt",
-      "contents": "math_bcrypt_gen_salt($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_bcrypt_hashpw",
-      "contents": "math_bcrypt_hashpw($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_ceil",
-      "contents": "math_ceil($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_clamp",
-      "contents": "math_clamp($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_cos",
-      "contents": "math_cos($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_cosh",
-      "contents": "math_cosh($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_deg",
-      "contents": "math_deg($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_exp",
-      "contents": "math_exp($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_floor",
-      "contents": "math_floor($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_flt_epsilon",
-      "contents": "math_flt_epsilon()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_fmod",
-      "contents": "math_fmod($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_frexp",
-      "contents": "math_frexp($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_huge",
-      "contents": "math_huge()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_ldexp",
-      "contents": "math_ldexp($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_log",
-      "contents": "math_log($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_log10",
-      "contents": "math_log10($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_max",
-      "contents": "math_max($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_maxval",
-      "contents": "math_maxval()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_md5",
-      "contents": "math_md5($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_min",
-      "contents": "math_min($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_modf",
-      "contents": "math_modf($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_pi",
-      "contents": "math_pi()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_pow",
-      "contents": "math_pow($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_rad",
-      "contents": "math_rad($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_random",
-      "contents": "math_random($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_randomseed",
-      "contents": "math_randomseed($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_sin",
-      "contents": "math_sin($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_sinh",
-      "contents": "math_sinh($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_sqrt",
-      "contents": "math_sqrt($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_tan",
-      "contents": "math_tan($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "math_tanh",
-      "contents": "math_tanh($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH math"
-      ]
-    },
-    {
-      "trigger": "next_key",
-      "contents": "next_key($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "os_command",
-      "contents": "os_command($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH os"
-      ]
-    },
-    {
-      "trigger": "os_difftime",
-      "contents": "os_difftime($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH os"
-      ]
-    },
-    {
-      "trigger": "os_getOS",
-      "contents": "os_getOS($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH os"
-      ]
-    },
-    {
-      "trigger": "os_getenv",
-      "contents": "os_getenv($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH os"
-      ]
-    },
-    {
-      "trigger": "os_localtime",
-      "contents": "os_localtime($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH os"
-      ]
-    },
-    {
-      "trigger": "os_time",
-      "contents": "os_time()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH os"
-      ]
-    },
-    {
-      "trigger": "print",
-      "contents": "print($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "printf",
-      "contents": "printf($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "println",
-      "contents": "println($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "reserve",
-      "contents": "reserve($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "reset",
-      "contents": "reset()$0",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "string_char",
-      "contents": "string_char($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_find",
-      "contents": "string_find($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_format",
-      "contents": "string_format($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_join",
-      "contents": "string_join($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_lower",
-      "contents": "string_lower($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_match",
-      "contents": "string_match($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_reverse",
-      "contents": "string_reverse($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_slice",
-      "contents": "string_slice($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_split",
-      "contents": "string_split($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_substr",
-      "contents": "string_substr($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_trim",
-      "contents": "string_trim($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "string_upper",
-      "contents": "string_upper($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH string"
-      ]
-    },
-    {
-      "trigger": "tointeger",
-      "contents": "tointeger($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "tonumber",
-      "contents": "tonumber($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "tostring",
-      "contents": "tostring($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
-      "trigger": "type",
-      "contents": "type($0)",
-      "kind": [
-        "function",
-        "f",
-        "FH core"
-      ]
-    },
-    {
       "trigger": "fn",
       "contents": "fn ${1:name}(${2:args}) {\n\t$0\n}",
       "kind": [
@@ -1044,6 +171,1066 @@
         "c",
         "FH constant"
       ]
+    },
+    {
+      "trigger": "append",
+      "contents": "append($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Appends <code>val</code> to the end of array <code>arr</code> in place, and returns <code>arr</code>. Errors if <code>arr</code> isn't an array."
+    },
+    {
+      "trigger": "assert",
+      "contents": "assert($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Raises an error if <code>cond</code> is falsy; <code>msg</code> is included in the error if given."
+    },
+    {
+      "trigger": "contains_key",
+      "contents": "contains_key($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Returns <code>true</code>/<code>false</code> for whether <code>key</code> exists in <code>map</code>."
+    },
+    {
+      "trigger": "delete",
+      "contents": "delete($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Removes an entry from an array (by index) or map (by key) and returns the removed value."
+    },
+    {
+      "trigger": "docstring",
+      "contents": "docstring($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Returns the docstring of a closure (<code>fn f() : \"doc\" {}</code>), or <code>\"\"</code> if it has none. Only works on closures."
+    },
+    {
+      "trigger": "error",
+      "contents": "error($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Aborts the script with <code>x</code> as the message. A string is used as-is; any other value is rendered into one."
+    },
+    {
+      "trigger": "eval",
+      "contents": "eval($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Compiles <code>code</code> (a string of FH source) in a fresh, sandboxed sub-program and calls its function <code>fn_name</code> with no arguments, returning its result. No values are passed from the calling program into the sandboxed code."
+    },
+    {
+      "trigger": "gc",
+      "contents": "gc($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH gc"
+      ],
+      "details": "Forces an immediate garbage collection."
+    },
+    {
+      "trigger": "gc_frequency",
+      "contents": "gc_frequency($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH gc"
+      ],
+      "details": "Sets the minimum bytes allocated between collections (default 1,000,000, accepts non-negative values). Automatic collection also waits for allocations to reach the size of the objects that survived the previous sweep."
+    },
+    {
+      "trigger": "gc_info",
+      "contents": "gc_info($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH gc"
+      ],
+      "details": "Returns bytes in allocated GC objects, including inline string and closure data. Excludes separate array/map buffers, cached pool blocks and native resources."
+    },
+    {
+      "trigger": "gc_pause",
+      "contents": "gc_pause($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH gc"
+      ],
+      "details": "Pauses (<code>true</code>) or resumes (<code>false</code>) collection, including explicit <code>gc()</code>. Allocations during a pause still count toward the next sweep."
+    },
+    {
+      "trigger": "getproto",
+      "contents": "getproto($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "The map's prototype, or <code>null</code>."
+    },
+    {
+      "trigger": "getversion",
+      "contents": "getversion($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Returns the FH version string (e.g. <code>\"1.0.rc6\"</code>)."
+    },
+    {
+      "trigger": "has",
+      "contents": "has($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Searches an array or map for <code>value</code> (O(n)). Returns <code>[found_value, index]</code> if found, <code>false</code> otherwise."
+    },
+    {
+      "trigger": "io_close",
+      "contents": "io_close($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Closes an open file handle. Also <code>io.close</code>."
+    },
+    {
+      "trigger": "io_filetype",
+      "contents": "io_filetype($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Returns <code>\"file\"</code>, <code>\"directory\"</code>, <code>\"unknown\"</code>, or <code>null</code> if <code>path</code> doesn't exist. Also <code>io.filetype</code>."
+    },
+    {
+      "trigger": "io_mkdir",
+      "contents": "io_mkdir($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Creates a directory. Also <code>io.mkdir</code>."
+    },
+    {
+      "trigger": "io_open",
+      "contents": "io_open($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Opens a file (<code>mode</code> defaults to <code>\"r\"</code>, same modes as C <code>fopen</code>). Returns an opaque IO handle (<code>c_obj</code>). Also <code>io.open</code>."
+    },
+    {
+      "trigger": "io_read",
+      "contents": "io_read($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "<code>io_read()</code>: With no arguments, reads a line from stdin. Also <code>io.read</code>."
+    },
+    {
+      "trigger": "io_remove",
+      "contents": "io_remove($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Deletes a file. Also <code>io.remove</code>."
+    },
+    {
+      "trigger": "io_rename",
+      "contents": "io_rename($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Renames a file. Also <code>io.rename</code>."
+    },
+    {
+      "trigger": "io_scan_line",
+      "contents": "io_scan_line($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Reads a single line from stdin (without the arbitrary-length growth semantics of <code>io_read()</code>). Also <code>io.scan_line</code>."
+    },
+    {
+      "trigger": "io_seek",
+      "contents": "io_seek($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Seeks in an open file; <code>whence</code> is <code>\"set\"</code>, <code>\"cur\"</code> or <code>\"end\"</code>. Also <code>io.seek</code>."
+    },
+    {
+      "trigger": "io_tar_close",
+      "contents": "io_tar_close($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Closes the tar handle. Also <code>io.tar.close</code>."
+    },
+    {
+      "trigger": "io_tar_list",
+      "contents": "io_tar_list($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Returns an array of file names in the tar archive. Also <code>io.tar.list</code>."
+    },
+    {
+      "trigger": "io_tar_open",
+      "contents": "io_tar_open($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Opens a tar archive (<code>mode</code> defaults to <code>\"r\"</code>). Returns an opaque tar handle. Also <code>io.tar.open</code>."
+    },
+    {
+      "trigger": "io_tar_read",
+      "contents": "io_tar_read($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Reads a file's contents out of an open tar archive. Also <code>io.tar.read</code>."
+    },
+    {
+      "trigger": "io_tar_write_data",
+      "contents": "io_tar_write_data($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Writes <code>data</code> for the entry started by <code>io_tar_write_header</code>. Also <code>io.tar.write_data</code>."
+    },
+    {
+      "trigger": "io_tar_write_finalize",
+      "contents": "io_tar_write_finalize($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Finalizes the archive (writes the terminating records). Also <code>io.tar.write_finalize</code>."
+    },
+    {
+      "trigger": "io_tar_write_header",
+      "contents": "io_tar_write_header($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH tar"
+      ],
+      "details": "Writes a file header for the next entry (archive must be opened for writing). Also <code>io.tar.write_header</code>."
+    },
+    {
+      "trigger": "io_write",
+      "contents": "io_write($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH io"
+      ],
+      "details": "Writes <code>value</code> (null/bool/number/string) to an open file handle. Also <code>io.write</code>."
+    },
+    {
+      "trigger": "json_parse",
+      "contents": "json_parse($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH json"
+      ],
+      "details": "Parses a JSON string into FH values (objects → maps, arrays → arrays, numbers → int or float as appropriate). Also <code>json.parse</code>."
+    },
+    {
+      "trigger": "json_stringify",
+      "contents": "json_stringify($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH json"
+      ],
+      "details": "Serializes an FH value (null/bool/number/string/array/map) to a JSON string. <code>pretty</code> defaults to <code>false</code>, which gives compact, single-line output; pass <code>true</code> for indented output, which is what you want whenever a human or a diff tool reads the result. Also <code>json.stringify</code>."
+    },
+    {
+      "trigger": "len",
+      "contents": "len($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Returns the length of an array, map or string as an integer. Errors if <code>x</code> isn't one of those."
+    },
+    {
+      "trigger": "math_abs",
+      "contents": "math_abs($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Absolute value; preserves int vs float. Also <code>math.abs</code>."
+    },
+    {
+      "trigger": "math_acos",
+      "contents": "math_acos($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Inverse trig functions. Also <code>math.acos</code>."
+    },
+    {
+      "trigger": "math_asin",
+      "contents": "math_asin($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Inverse trig functions. Also <code>math.asin</code>."
+    },
+    {
+      "trigger": "math_atan",
+      "contents": "math_atan($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Inverse trig functions. Also <code>math.atan</code>."
+    },
+    {
+      "trigger": "math_atan2",
+      "contents": "math_atan2($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Inverse trig functions. Also <code>math.atan2</code>."
+    },
+    {
+      "trigger": "math_bcrypt_gen_salt",
+      "contents": "math_bcrypt_gen_salt($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Generates a bcrypt salt; <code>cost</code> (work factor) must be between 4 and 31. Also <code>math.bcrypt_gen_salt</code>."
+    },
+    {
+      "trigger": "math_bcrypt_hashpw",
+      "contents": "math_bcrypt_hashpw($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Hashes <code>password</code> with <code>salt</code> (from <code>math_bcrypt_gen_salt</code>, or an existing bcrypt hash to verify against). Returns the bcrypt hash string. Also <code>math.bcrypt_hashpw</code>."
+    },
+    {
+      "trigger": "math_ceil",
+      "contents": "math_ceil($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Rounds up/down; integers pass through unchanged. Also <code>math.ceil</code>."
+    },
+    {
+      "trigger": "math_clamp",
+      "contents": "math_clamp($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Clamps <code>x</code> to <code>[min, max]</code>. Also <code>math.clamp</code>."
+    },
+    {
+      "trigger": "math_cos",
+      "contents": "math_cos($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Trigonometric functions (radians). Also <code>math.cos</code>."
+    },
+    {
+      "trigger": "math_cosh",
+      "contents": "math_cosh($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Hyperbolic variants. Also <code>math.cosh</code>."
+    },
+    {
+      "trigger": "math_deg",
+      "contents": "math_deg($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Radians ⇄ degrees conversion. Also <code>math.deg</code>."
+    },
+    {
+      "trigger": "math_exp",
+      "contents": "math_exp($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "<code>e^x</code>, natural log, base-10 log. Also <code>math.exp</code>."
+    },
+    {
+      "trigger": "math_floor",
+      "contents": "math_floor($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Rounds up/down; integers pass through unchanged. Also <code>math.floor</code>."
+    },
+    {
+      "trigger": "math_flt_epsilon",
+      "contents": "math_flt_epsilon($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Returns <code>FLT_EPSILON</code>. Also <code>math.flt_epsilon</code>."
+    },
+    {
+      "trigger": "math_fmod",
+      "contents": "math_fmod($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Floating-point remainder of <code>x / y</code>. Also <code>math.fmod</code>."
+    },
+    {
+      "trigger": "math_frexp",
+      "contents": "math_frexp($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Splits <code>x</code> into <code>[exponent, mantissa]</code> (see C's <code>frexp</code>). Also <code>math.frexp</code>."
+    },
+    {
+      "trigger": "math_huge",
+      "contents": "math_huge($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Returns <code>HUGE_VAL</code> (positive infinity). Also <code>math.huge</code>."
+    },
+    {
+      "trigger": "math_ldexp",
+      "contents": "math_ldexp($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "<code>x * 2^n</code>. Also <code>math.ldexp</code>."
+    },
+    {
+      "trigger": "math_log",
+      "contents": "math_log($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "<code>e^x</code>, natural log, base-10 log. Also <code>math.log</code>."
+    },
+    {
+      "trigger": "math_log10",
+      "contents": "math_log10($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "<code>e^x</code>, natural log, base-10 log. Also <code>math.log10</code>."
+    },
+    {
+      "trigger": "math_max",
+      "contents": "math_max($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Larger/smaller of two numbers. Also <code>math.max</code>."
+    },
+    {
+      "trigger": "math_maxval",
+      "contents": "math_maxval($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Returns <code>DBL_MAX</code>. Also <code>math.maxval</code>."
+    },
+    {
+      "trigger": "math_md5",
+      "contents": "math_md5($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Returns the MD5 hash of string <code>s</code> as a 32-character lowercase hex string. Also <code>math.md5</code>."
+    },
+    {
+      "trigger": "math_min",
+      "contents": "math_min($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Larger/smaller of two numbers. Also <code>math.min</code>."
+    },
+    {
+      "trigger": "math_modf",
+      "contents": "math_modf($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Splits <code>x</code> into <code>[integer_part, fractional_part]</code>. Also <code>math.modf</code>."
+    },
+    {
+      "trigger": "math_pi",
+      "contents": "math_pi($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Returns π. Also <code>math.pi</code>."
+    },
+    {
+      "trigger": "math_pow",
+      "contents": "math_pow($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "<code>x</code> raised to the power <code>y</code>. Also <code>math.pow</code>."
+    },
+    {
+      "trigger": "math_rad",
+      "contents": "math_rad($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Radians ⇄ degrees conversion. Also <code>math.rad</code>."
+    },
+    {
+      "trigger": "math_random",
+      "contents": "math_random($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "<code>math_random()</code>: With no arguments, a float in <code>[0, 1)</code>. Also <code>math.random</code>."
+    },
+    {
+      "trigger": "math_randomseed",
+      "contents": "math_randomseed($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Seeds the RNG (Mersenne Twister); uses the current time if <code>seed</code> is omitted. Also <code>math.randomseed</code>."
+    },
+    {
+      "trigger": "math_sin",
+      "contents": "math_sin($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Trigonometric functions (radians). Also <code>math.sin</code>."
+    },
+    {
+      "trigger": "math_sinh",
+      "contents": "math_sinh($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Hyperbolic variants. Also <code>math.sinh</code>."
+    },
+    {
+      "trigger": "math_sqrt",
+      "contents": "math_sqrt($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Square root. Also <code>math.sqrt</code>."
+    },
+    {
+      "trigger": "math_tan",
+      "contents": "math_tan($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Trigonometric functions (radians). Also <code>math.tan</code>."
+    },
+    {
+      "trigger": "math_tanh",
+      "contents": "math_tanh($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH math"
+      ],
+      "details": "Hyperbolic variants. Also <code>math.tanh</code>."
+    },
+    {
+      "trigger": "next_key",
+      "contents": "next_key($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Returns the map key that follows <code>key</code> in iteration order; pass <code>null</code> to get the first key. Used to iterate a map without <code>for-in</code>."
+    },
+    {
+      "trigger": "os_clock",
+      "contents": "os_clock($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "CPU time used by the process, in seconds (a float), like Lua's <code>os.clock()</code>. Only differences between two readings mean anything. Also <code>os.clock</code>."
+    },
+    {
+      "trigger": "os_command",
+      "contents": "os_command($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Runs <code>cmd</code> through the system shell; returns <code>true</code> if it exited with status 0. Also <code>os.command</code>."
+    },
+    {
+      "trigger": "os_difftime",
+      "contents": "os_difftime($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Returns the number of microseconds between two <code>os_time()</code> objects. Also <code>os.difftime</code>."
+    },
+    {
+      "trigger": "os_getOS",
+      "contents": "os_getOS($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Returns the host OS name: <code>\"linux\"</code>, <code>\"macOS\"</code>, <code>\"windows\"</code> or <code>\"bsd\"</code>. Also <code>os.getOS</code>."
+    },
+    {
+      "trigger": "os_getenv",
+      "contents": "os_getenv($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Returns the value of environment variable <code>name</code>, or <code>null</code> if unset. Also <code>os.getenv</code>."
+    },
+    {
+      "trigger": "os_localtime",
+      "contents": "os_localtime($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Returns the current local time as a human-readable string (C's <code>asctime</code>). Also <code>os.localtime</code>."
+    },
+    {
+      "trigger": "os_monotonic",
+      "contents": "os_monotonic($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Seconds from a monotonic clock, as a float. The one to time a benchmark with: it never jumps when the wall clock is adjusted, and unlike <code>os_time()</code> it allocates nothing per reading. Also <code>os.monotonic</code>."
+    },
+    {
+      "trigger": "os_time",
+      "contents": "os_time($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH os"
+      ],
+      "details": "Returns an opaque high-resolution timestamp object (<code>c_obj</code>), for use with <code>os_difftime</code>. Also <code>os.time</code>."
+    },
+    {
+      "trigger": "pcall",
+      "contents": "pcall($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Calls <code>f</code> with <code>args</code>, catching an error instead of aborting. Returns a map: <code>{ok: true, value: ...}</code> or <code>{ok: false, error: \"...\", file, line, col, traceback}</code>. See 1.10."
+    },
+    {
+      "trigger": "print",
+      "contents": "print($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Prints any number of values with no separators or trailing newline."
+    },
+    {
+      "trigger": "printf",
+      "contents": "printf($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "C-style formatted print to stdout. Specifiers: <code>%d</code>/<code>%u</code>/<code>%x</code> (integer), <code>%f</code>/<code>%g</code> (float), <code>%s</code> (any value), <code>%%</code> (literal <code>%</code>). Unlike <code>string_format</code>, <code>%d</code>/<code>%u</code>/<code>%x</code> require an integer argument and <code>%f</code>/<code>%g</code> require a float — passing the wrong numeric subtype is a script error."
+    },
+    {
+      "trigger": "println",
+      "contents": "println($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Like <code>print</code>, but appends the caller's source location and a newline."
+    },
+    {
+      "trigger": "reserve",
+      "contents": "reserve($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Pre-allocates capacity in an array or map and returns it."
+    },
+    {
+      "trigger": "reset",
+      "contents": "reset($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Empties an array or map in place (keeps the underlying allocation, avoiding a realloc on reuse)."
+    },
+    {
+      "trigger": "setproto",
+      "contents": "setproto($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Gives <code>map</code> a prototype consulted for keys it does not have, and returns <code>map</code>. Pass <code>null</code> to clear it. See 1.12."
+    },
+    {
+      "trigger": "sort",
+      "contents": "sort($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Sorts <code>array</code> <b>in place</b> and returns it. Without a comparator, numbers sort numerically and strings by <code>strcmp</code>; mixing kinds is an error. With one, <code>comparator(a, b)</code> is asked whether <code>a</code> comes before <code>b</code> (Lua's <code>table.sort</code> convention). The sort is <b>stable</b>, so equal elements keep their original order."
+    },
+    {
+      "trigger": "string_char",
+      "contents": "string_char($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "A digit ⇄ character helper, <b>not general character indexing</b>: if <code>x</code> is a string, returns the integer value of its first character treated as an ASCII digit (<code>ord(x[0]) - ord('0')</code>); if <code>x</code> is an integer <code>0-9</code>, returns the 1-character string for that digit. Also <code>string.char</code>."
+    },
+    {
+      "trigger": "string_ends_with",
+      "contents": "string_ends_with($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "<code>true</code> if <code>s</code> ends with <code>suffix</code>. An empty suffix always matches. Also <code>string.ends_with</code>."
+    },
+    {
+      "trigger": "string_find",
+      "contents": "string_find($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns the byte index of the first occurrence of <code>needle</code> in <code>s</code>, or <code>-1</code> if not found. Also <code>string.find</code>."
+    },
+    {
+      "trigger": "string_format",
+      "contents": "string_format($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Like <code>printf</code> but returns a string instead of printing. Specifiers: <code>%d</code>/<code>%u</code>/<code>%x</code> (integer), <code>%f</code>/<code>%g</code> (float), <code>%s</code>/<code>%c</code> (string), <code>%%</code>. Also <code>string.format</code>."
+    },
+    {
+      "trigger": "string_join",
+      "contents": "string_join($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Joins two or more strings with separator <code>sep</code> between them. Also <code>string.join</code>."
+    },
+    {
+      "trigger": "string_lower",
+      "contents": "string_lower($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns an upper/lower-cased copy of <code>s</code>. Also <code>string.lower</code>."
+    },
+    {
+      "trigger": "string_match",
+      "contents": "string_match($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Matches <code>s</code> against a regex <code>pattern</code> (see <code>src/regex/re.c</code>); returns the match index, or <code>null</code> if no match. Also <code>string.match</code>."
+    },
+    {
+      "trigger": "string_rep",
+      "contents": "string_rep($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns <code>s</code> repeated <code>n</code> times, with <code>sep</code> between copies (default none). <code>n &lt;= 0</code> gives <code>\"\"</code>. Also <code>string.rep</code>."
+    },
+    {
+      "trigger": "string_reverse",
+      "contents": "string_reverse($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns <code>s</code> reversed. Also <code>string.reverse</code>."
+    },
+    {
+      "trigger": "string_slice",
+      "contents": "string_slice($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Cuts <code>s</code> around <code>start</code> (and optionally <code>end</code>). With 2 args returns <code>[s[0:start], s[start:]]</code>; with 3 args returns <code>[s[0:start], s[start:end], s[end:]]</code>. Also <code>string.slice</code>."
+    },
+    {
+      "trigger": "string_split",
+      "contents": "string_split($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Splits <code>s</code> on any of the characters in <code>delimiters</code> (like C's <code>strtok</code>), returns an array of strings. Max 1024 pieces. Also <code>string.split</code>."
+    },
+    {
+      "trigger": "string_starts_with",
+      "contents": "string_starts_with($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "<code>true</code> if <code>s</code> begins with <code>prefix</code>. An empty prefix always matches. Also <code>string.starts_with</code>."
+    },
+    {
+      "trigger": "string_substr",
+      "contents": "string_substr($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns the <code>len</code>-byte substring of <code>s</code> starting at byte <code>start</code>. Also <code>string.substr</code>."
+    },
+    {
+      "trigger": "string_trim",
+      "contents": "string_trim($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns <code>s</code> with leading/trailing whitespace removed. Also <code>string.trim</code>."
+    },
+    {
+      "trigger": "string_upper",
+      "contents": "string_upper($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH string"
+      ],
+      "details": "Returns an upper/lower-cased copy of <code>s</code>. Also <code>string.upper</code>."
+    },
+    {
+      "trigger": "tointeger",
+      "contents": "tointeger($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Converts a number to an integer (truncating a float)."
+    },
+    {
+      "trigger": "tonumber",
+      "contents": "tonumber($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Parses string <code>s</code> as a float; returns <code>null</code> if it isn't a valid number."
+    },
+    {
+      "trigger": "tostring",
+      "contents": "tostring($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Converts a number (int or float) to its string representation."
+    },
+    {
+      "trigger": "type",
+      "contents": "type($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH core"
+      ],
+      "details": "Returns the type of <code>x</code> as a string (<code>\"null\"</code>, <code>\"boolean\"</code>, <code>\"integer\"</code>, <code>\"float\"</code>, <code>\"string\"</code>, <code>\"array\"</code>, <code>\"map\"</code>, <code>\"closure\"</code>, <code>\"c_func\"</code>, <code>\"c_obj\"</code>, ...)."
     }
   ]
 }

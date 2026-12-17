@@ -1820,7 +1820,9 @@ static int cjson_to_fh_value(struct fh_program *prog, cJSON *json, struct fh_val
     }
     if (cJSON_IsNumber(json)) {
         double num = cJSON_GetNumberValue(json);
-        if (num == (int64_t)num) {
+        // INT64_MAX rounds up to 2^63 as a double. Check the exclusive
+        // upper bound before narrowing a potentially untrusted JSON number.
+        if (num >= (double)INT64_MIN && num < -(double)INT64_MIN && num == (int64_t)num) {
             *val = fh_new_integer((int64_t)num);
         } else {
             *val = fh_new_float(num);
@@ -1951,7 +1953,10 @@ static int fn_json_parse(struct fh_program *prog, struct fh_value *ret, struct f
         return fh_set_error(prog, "json_parse() expects a string argument");
 
     const char *json_str = GET_OBJ_STRING_DATA(args[0].data.obj);
-    cJSON *json = cJSON_Parse(json_str);
+    const struct fh_string *input = (const struct fh_string *)args[0].data.obj;
+    if (strlen(json_str) + 1 != input->size)
+        return fh_set_error(prog, "json_parse() unexpected NUL in document");
+    cJSON *json = cJSON_ParseWithOpts(json_str, NULL, 1);
 
     if (!json) {
         const char *error_ptr = cJSON_GetErrorPtr();
@@ -2165,11 +2170,6 @@ static long timedifference_usec(const struct timeval t0, const struct timeval t1
     return (t1.tv_sec - t0.tv_sec) * 1000000.0 + (t1.tv_usec - t0.tv_usec);
 }
 
-static fh_c_obj_gc_callback os_time_gc(struct timeval *t) {
-    free(t);
-    return (fh_c_obj_gc_callback) 1;
-}
-
 static int fn_os_time(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {
     UNUSED(args);
     FH_REQUIRE_EXACT_ARGS(prog, "os_time()", 0, n_args);
@@ -2177,8 +2177,15 @@ static int fn_os_time(struct fh_program *prog, struct fh_value *ret, struct fh_v
     struct timeval *t = malloc(sizeof(struct timeval));
     if (!t) return fh_set_error(prog, "os_time(): out of memory");
 
-    gettimeofday(t, NULL);
-    *ret = fh_new_c_obj(prog, t, (fh_c_obj_gc_callback) os_time_gc, FH_TIME_STRUCT_ID);
+    if (gettimeofday(t, NULL) != 0) {
+        free(t);
+        return fh_set_error(prog, "os_time(): clock unavailable");
+    }
+    *ret = fh_new_c_obj(prog, t, free, FH_TIME_STRUCT_ID);
+    if (!fh_is_c_obj(ret)) {
+        free(t);
+        return fh_set_error(prog, "os_time(): out of memory");
+    }
     return 0;
 }
 
@@ -2418,7 +2425,7 @@ static int fn_gc_info(struct fh_program *prog, struct fh_value *ret, struct fh_v
     UNUSED(args);
     if (check_n_args(prog, "gc_info()", 0, n_args))
         return fh_set_error(prog, "Expected 0 arguments");
-    *ret = fh_new_float(0);
+    *ret = fh_new_float((double) prog->gc_live_bytes);
     return 0;
 }
 
@@ -3378,4 +3385,128 @@ const struct fh_named_c_func fh_std_c_funcs[] = {
     DEF_FN(json_stringify),
 };
 const int fh_std_c_funcs_len = sizeof(fh_std_c_funcs) / sizeof(fh_std_c_funcs[0]);
+
+/*
+ * Standard library namespaces.
+ *
+ * Every math_*, io_*, string_*, os_* and json_* function is also a field of
+ * a global map named after its prefix: math.sin is math_sin, string.split is
+ * string_split and io.tar.open is io_tar_open. The field holds the same C
+ * function value as the flat name, so both spellings run the same code and
+ * compare equal, and every script written against the flat names keeps
+ * working.
+ *
+ * gc_* has no namespace: gc is already a function, and a global map named gc
+ * would hide it.
+ *
+ * Each access goes through a map lookup, which a flat name does not need.
+ * In a hot loop, copy the function to a local first: let sin = math.sin;
+ */
+static const char *const std_namespaces[] = { "math", "io", "string", "os", "json" };
+
+static struct fh_map *std_namespace_child(struct fh_program *prog, struct fh_map *parent,
+                                          const char *name) {
+    struct fh_string *str = fh_make_string(prog, true, name);
+    if (!str)
+        return NULL;
+    struct fh_value key = { .type = FH_VAL_STRING, .data.obj = str };
+    struct fh_value child;
+    if (fh_get_map_object_value(parent, &key, &child) == 0)
+        return GET_VAL_MAP(&child);
+
+    struct fh_map *map = fh_make_map(prog, true);
+    if (!map)
+        return NULL;
+    child = (struct fh_value){ .type = FH_VAL_MAP, .data.obj = map };
+    if (fh_add_map_object_entry(prog, parent, &key, &child) < 0)
+        return NULL;
+    return map;
+}
+
+int fh_add_std_namespaces(struct fh_program *prog) {
+    const int pin_state = fh_get_pin_state(prog);
+    struct fh_map *roots[ARRAY_SIZE(std_namespaces)];
+    struct fh_map *io = NULL;
+
+    for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
+        roots[i] = fh_make_map(prog, true);
+        if (!roots[i])
+            goto oom;
+        if (strcmp(std_namespaces[i], "io") == 0)
+            io = roots[i];
+        struct fh_value val = { .type = FH_VAL_MAP, .data.obj = roots[i] };
+        if (fh_add_global_var(prog, std_namespaces[i], &val) < 0)
+            goto oom;
+    }
+
+    for (int f = 0; f < fh_std_c_funcs_len; f++) {
+        const char *name = fh_std_c_funcs[f].name;
+        const char *sep = strchr(name, '_');
+        if (!sep)
+            continue;
+
+        struct fh_map *target = NULL;
+        for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
+            if (strlen(std_namespaces[i]) == (size_t) (sep - name) &&
+                strncmp(name, std_namespaces[i], sep - name) == 0) {
+                target = roots[i];
+                break;
+            }
+        }
+        if (!target)
+            continue;
+
+        const char *field = sep + 1;
+        // io_tar_* is a family of its own: io.tar.open, io.tar.read, ...
+        if (target == io && strncmp(field, "tar_", 4) == 0) {
+            target = std_namespace_child(prog, target, "tar");
+            if (!target)
+                goto oom;
+            field += 4;
+        }
+
+        struct fh_string *key_str = fh_make_string(prog, true, field);
+        if (!key_str)
+            goto oom;
+        struct fh_value key = { .type = FH_VAL_STRING, .data.obj = key_str };
+        struct fh_value fn = fh_new_c_func(fh_std_c_funcs[f].func);
+        if (fh_add_map_object_entry(prog, target, &key, &fn) < 0)
+            goto oom;
+    }
+
+    // The global variables are roots from here on.
+    fh_restore_pin_state(prog, pin_state);
+    return 0;
+
+oom:
+    fh_restore_pin_state(prog, pin_state);
+    return fh_set_error(prog, "out of memory");
+}
+
+/*
+ * A script that declares a global variable or function with a namespace's
+ * name (let json = ...; fn string(s) { ... }) gets that name, exactly as it
+ * did before the namespaces existed: the namespace global is dropped instead
+ * of the declaration failing, or a call resolving to the map. The flat
+ * names (json_parse, string_split) are not affected.
+ *
+ * Only the first declaration takes the name over. A second one is an
+ * ordinary redeclaration and fails as any other would.
+ */
+void fh_claim_std_namespace(struct fh_program *prog, const char *name) {
+    for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
+        if (strcmp(name, std_namespaces[i]) != 0)
+            continue;
+        if (prog->std_namespaces_claimed & (1u << i))
+            return;
+        prog->std_namespaces_claimed |= 1u << i;
+
+        struct fh_value **slot = map_get(&prog->global_vars_map, name);
+        if (slot) {
+            free(*slot);
+            map_remove(&prog->global_vars_map, name);
+        }
+        return;
+    }
+}
 

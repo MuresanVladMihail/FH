@@ -78,13 +78,15 @@ struct fh_program *fh_new_program(void) {
     map_init(&prog->global_vars_map);
     map_init(&prog->c_funcs_map);
 
-    vec_init(&prog->c_vals);
+    vec_init(&prog->c_roots);
     vec_init(&prog->pinned_objs);
-    prog->gc_frequency = 0;
+    prog->c_obj_methods = NULL;
+    prog->gc_survivor_bytes = 0;
     prog->gc_live_bytes = 0;
     prog->gc_collect_at = 1000000;
     prog->gc_isPaused = false;
     prog->gc_running = false;
+    prog->std_namespaces_claimed = 0;
     prog->alive_objects = 0;
     prog->objects = NULL;
     for (int i = 0; i < FH_NUM_POOL_CLASSES; i++)
@@ -98,11 +100,15 @@ struct fh_program *fh_new_program(void) {
     fh_init_vm(&prog->vm, prog);
     fh_init_parser(&prog->parser, prog);
     fh_init_compiler(&prog->compiler, prog);
-    // p_object_stack_init(&prog->pinned_objs);
-
 
     if (fh_add_c_funcs(prog, fh_std_c_funcs, fh_std_c_funcs_len) < 0)
         goto err;
+
+    // From here on the program owns heap objects; tear it down in full.
+    if (fh_add_std_namespaces(prog) < 0) {
+        fh_free_program(prog);
+        return NULL;
+    }
 
     fh_running = true;
     return prog;
@@ -112,10 +118,8 @@ err:
     map_deinit(&prog->global_vars_map);
     map_deinit(&prog->c_funcs_map);
     fh_destroy_symtab(&prog->src_file_names);
-    // p_closure_stack_free(&prog->global_funcs);
-    // p_object_stack_free(&prog->pinned_objs);
     named_c_func_stack_free(&prog->c_funcs);
-    vec_deinit(&prog->c_vals);
+    vec_deinit(&prog->c_roots);
     vec_deinit(&prog->pinned_objs);
 
     fh_destroy_compiler(&prog->compiler);
@@ -151,7 +155,7 @@ void fh_free_program(struct fh_program *prog) {
     map_deinit(&prog->global_funcs_map);
     map_deinit(&prog->global_vars_map);
     map_deinit(&prog->c_funcs_map);
-    vec_deinit(&prog->c_vals);
+    vec_deinit(&prog->c_roots);
     vec_deinit(&prog->pinned_objs);
 
     fh_pool_drain(prog);

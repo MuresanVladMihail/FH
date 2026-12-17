@@ -1,0 +1,42 @@
+# The collector must continue sweeping after its first automatic cycle.
+fn churn(count) {
+    for (let i=0; i<count; i++) {
+        let row = {"value":"item-" + i};
+        let batch = [row, "payload " + i];
+        assert(batch[0].value == "item-" + i);
+    }
+}
+
+fn dive(n, read) {
+    if (n == 0) { gc(); return read(); }
+    return dive(n-1, read) + 1;
+}
+
+fn capture() {
+    let v = {"n":42};
+    return dive(500, fn() { return v.n; });
+}
+
+fn main() {
+    let keep = os_time();
+    for (let i=0; i<10; i++) { os_time(); }
+    gc();
+    assert(os_difftime(keep, keep) == 0);
+    gc_frequency(4096);
+    gc();
+    let live = gc_info();
+    assert(live > 0);
+    gc_pause(true);
+    churn(1000);
+    gc();
+    let paused = gc_info();
+    assert(paused > live + 4096);
+    gc_pause(false);
+    gc();
+    assert(gc_info() < paused);
+    churn(200000);
+    assert(gc_info() < paused);
+    let result = pcall(capture);
+    assert(result.ok && result.value == 542);
+    println("FH_GC_OK");
+}
