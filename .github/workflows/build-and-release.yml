@@ -101,6 +101,22 @@ jobs:
       - name: Run Tests
         run: ./run_tests
 
+      # FH is embedded in an iOS game engine (CLove). The iOS SDK marks some
+      # of libc unavailable (system(), for one), so a call that compiles for
+      # macOS can still break the iOS build. Compiling every source against
+      # the device and Simulator SDKs catches that; nothing is linked or run.
+      - name: Compile for iOS (device and Simulator)
+        if: matrix.arch == 'arm64'
+        run: |
+          set -e
+          for f in src/*.c src/*/*.c; do
+            xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 \
+              -std=c99 -fsyntax-only "$f"
+            xcrun --sdk iphonesimulator clang -arch arm64 \
+              -mios-simulator-version-min=16.0 -std=c99 -fsyntax-only "$f"
+          done
+          echo "all sources compile for iOS"
+
       - name: Rename Binary
         run: mv fh fh-macos-${{ matrix.arch }}
 

@@ -2289,10 +2289,20 @@ static int fn_os_command(struct fh_program *prog, struct fh_value *ret, struct f
     if (!fh_is_string(&args[0]))
         return fh_set_error(prog, "expected string value, got: %s", fh_type_to_str(prog, args[0].type));
 
+#if defined(FH_OS_IOS)
+    /* An iOS app cannot start other programs: the SDK marks system()
+     * unavailable, so calling it would not even compile. There is no shell
+     * to run the command in, so the command did not succeed -- the same
+     * answer system() gives where no command processor exists -- and a
+     * script that treats the command as optional carries on. */
+    *ret = fh_make_bool(false);
+    return 0;
+#else
     const char *command = fh_get_string(&args[0]);
     const int rc = system(command);
     *ret = fh_make_bool(rc == 0);
     return 0;
+#endif
 }
 
 static int fn_os_getenv(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {

@@ -785,9 +785,9 @@ TAR archive I/O (also used for FH's own `.fhpack` package format):
 | `os_clock()` | CPU time used by the process, in seconds (a float), like Lua's `os.clock()`. Only differences between two readings mean anything. |
 | `os_monotonic()` | Seconds from a monotonic clock, as a float. The one to time a benchmark with: it never jumps when the wall clock is adjusted, and unlike `os_time()` it allocates nothing per reading. |
 | `os_localtime()` | Returns the current local time as a human-readable string (C's `asctime`). |
-| `os_command(cmd)` | Runs `cmd` through the system shell; returns `true` if it exited with status 0. |
+| `os_command(cmd)` | Runs `cmd` through the system shell; returns `true` if it exited with status 0. On iOS, where an app may not start other programs, it runs nothing and returns `false`. |
 | `os_getenv(name)` | Returns the value of environment variable `name`, or `null` if unset. |
-| `os_getOS()` | Returns the host OS name: `"linux"`, `"macOS"`, `"windows"` or `"bsd"`. |
+| `os_getOS()` | Returns the host OS name: `"linux"`, `"macOS"`, `"iOS"`, `"windows"` or `"bsd"`. |
 
 ### 2.8 JSON (`json_*`)
 
