@@ -1154,13 +1154,17 @@ static int fn_io_read(struct fh_program *prog, struct fh_value *ret, struct fh_v
     char *buf = malloc((size_t) len + 1);
     if (!buf) return fh_set_error(prog, "io_read(): out of memory");
 
+    /* len is the file's size in bytes, an upper bound on what fread hands
+     * back rather than the exact count: a stream opened in text mode on
+     * Windows turns each CRLF into LF, so a file with CRLF line endings
+     * yields fewer bytes than it holds. A short read is only a failure when
+     * the stream reports an error. */
     size_t nread = fread(buf, 1, (size_t) len, fp);
-    buf[nread] = '\0';
-
-    if (nread != (size_t) len) {
+    if (ferror(fp)) {
         free(buf);
         return fh_set_error(prog, "io_read(): couldn't read the file");
     }
+    buf[nread] = '\0';
 
     *ret = fh_new_string(prog, buf);
     free(buf);
