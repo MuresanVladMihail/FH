@@ -36,6 +36,22 @@ fn main() {
 }
 ```
 
+## Made with FH
+
+[CLove](https://github.com/MuresanVladMihail/CLove), a 2D game framework in C,
+uses FH as its default scripting language. Its level editor is written in FH:
+about 8,000 lines in 20 files, with a hierarchy, an inspector, undo/redo, tile
+painting, Box2D bodies and JSON scenes.
+
+<p align="center">
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/editor"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_editor.png" width="100%" alt="CLove's 2D level editor, written in FH"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/particles"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_particles.png" width="49%" alt="A particle system, driven from FH"></a>
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/physics"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_physics.png" width="49%" alt="Box2D physics, driven from FH"></a>
+</p>
+<p align="center"><sub>The editor, particles and physics examples from <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh">CLove's FH examples</a>.</sub></p>
+
 ## Getting Started
 
 ### Download
