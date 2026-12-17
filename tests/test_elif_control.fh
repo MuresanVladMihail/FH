@@ -1,0 +1,26 @@
+fn nextCondition(state) {
+    state.probes++;
+    return true;
+}
+
+fn main() {
+    let state = {"open":true, "probes":0};
+    if (false) { error("unreachable"); }
+    elif (state.open) { state.open = false; }
+    elif (!state.open) { state.open = true; }
+    elif (nextCondition(state)) { error("tested a later branch"); }
+    assert(!state.open && state.probes == 0);
+
+    let result = 0;
+    if (false) { result = 1; }
+    elif (false) { result = 2; }
+    elif (true) { result = 3; }
+    else { result = 4; }
+    assert(result == 3);
+
+    if (false) { result = 1; }
+    elif (false) { result = 2; }
+    else { result = 4; }
+    assert(result == 4);
+    print("ok\n");
+}
