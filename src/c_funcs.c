@@ -937,16 +937,22 @@ static int fn_io_tar_list(struct fh_program *prog, struct fh_value *ret, struct 
     if (!tar) return fh_set_error(prog, "io_tar_list(): tar handle is closed");
 
     struct fh_value arr = fh_new_array(prog);
-    const struct fh_array *arr_val = GET_VAL_ARRAY(&arr);
+    if (fh_is_null(&arr))
+        return -1;
 
+    /* From the start, whatever an earlier call read; one item per entry. A
+     * damaged archive is an error, not a list that never ends. */
     mtar_header_t h;
-
-    size_t len = 0;
-    while ((mtar_read_header(tar, &h)) != MTAR_ENULLRECORD) {
-        fh_grow_array(prog, &arr, len | 1);
-        arr_val->items[len++] = fh_new_string(prog, h.name);
-        mtar_next(tar);
+    int err = mtar_rewind(tar);
+    while (err == MTAR_ESUCCESS && (err = mtar_read_header(tar, &h)) == MTAR_ESUCCESS) {
+        struct fh_value *item = fh_grow_array(prog, &arr, 1);
+        if (!item)
+            return -1;
+        *item = fh_new_string(prog, h.name);
+        err = mtar_next(tar);
     }
+    if (err != MTAR_ENULLRECORD)
+        return fh_set_error(prog, "io_tar_list(): %s", mtar_strerror(err));
 
     *ret = arr;
     return 0;
