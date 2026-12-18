@@ -101,6 +101,14 @@ jobs:
       - name: Run Tests
         run: ./run_tests
 
+      # Random and damaged packets, snapshots and datagrams, under ASan and
+      # UBSan; and no name of the vendored ENet may be exported as it is.
+      - name: Fuzz the networking
+        run: make fuzz-net FUZZ_SECONDS=20
+
+      - name: Check exported names
+        run: tests/net/check_symbols.sh
+
       # FH is embedded in an iOS game engine (CLove). The iOS SDK marks some
       # of libc unavailable (system(), for one), so a call that compiles for
       # macOS can still break the iOS build. Compiling every source against

@@ -177,6 +177,23 @@ key up in `methods`.
 - TAR archive support (`src/tar/microtar.c`)
 - Map/hashmap implementation (`src/map/map.c`)
 
+**Networking** (`src/net/`, `src/enet/`)
+- `packet.c` and `history.c` are plain C without sockets; `transport.c` is the
+  only file that includes ENet (`src/enet/enet.h`, vendored, **not patched**:
+  see `src/enet/README.md` for where it came from and how to upgrade);
+  `net_funcs.c` has the `net_*` functions and is the only one that knows FH
+  values.
+- A wrong argument raises an error; bad data from the network never does.
+  Keep it that way: an uncaught error ends the program.
+- The method maps behind `session:poll()` are made in `fh_new_program()` and
+  pinned for good, like `vm.char_cache`. They are not in `mark_roots()` and do
+  not need to be.
+- `fh_new_c_obj()` does not put the object on `c_roots`. A function that makes
+  one and then allocates (a key string, say) can lose it: allocate first.
+- `make NET=0` builds without it. `make fuzz-net` and
+  `tests/net/check_symbols.sh` belong to it; run the `test_net_*` tests under
+  `TARGETS=asan` after a change.
+
 ### Memory Management
 
 **AST & Symbol Table** (`src/ast.c`, `src/symtab.c`)
@@ -232,7 +249,7 @@ When adding built-in functions:
 - Implement in `src/c_funcs.c` with signature `int func(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args)`
 - Register via `fh_add_c_func()` or `fh_add_c_funcs()`
 - Document it in `docs/doc.mkd` section 2, then run `python3 tools/gen_editor_support.py`: it refreshes the built-in lists, completions and hover docs for every editor in `tools/` and repackages the VS Code extension. `--check` exits 1 when they are stale. It stops if a built-in has no row in `docs/doc.mkd`.
-- A function in `fh_std_c_funcs[]` whose name starts with `math_`, `io_`, `string_`, `os_` or `json_` is also exposed under that namespace (`math_sin` → `math.sin`, `io_tar_open` → `io.tar.open`) by `fh_add_std_namespaces()`. Keep the prefix and the flat name; the namespace field is derived from it.
+- A function in `fh_std_c_funcs[]` whose name starts with `math_`, `io_`, `string_`, `os_`, `json_` or `net_` is also exposed under that namespace (`math_sin` → `math.sin`, `io_tar_open` → `io.tar.open`) by `fh_add_std_namespaces()`. Keep the prefix and the flat name; the namespace field is derived from it.
 
 When working on bytecode:
 - See instruction encoding macros in `src/bytecode.h` (MAKE_INSTR_A, MAKE_INSTR_AB, MAKE_INSTR_ABC, etc.)

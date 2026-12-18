@@ -873,6 +873,356 @@
       "details": "Hyperbolic variants. Also <code>math.tanh</code>."
     },
     {
+      "trigger": "net_broadcast",
+      "contents": "net_broadcast($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The same to every peer. Returns how many. Also <code>net.broadcast</code>."
+    },
+    {
+      "trigger": "net_client",
+      "contents": "net_client($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Starts connecting to a host and returns a session at once; <code>\"connect\"</code> or <code>\"disconnect\"</code> follows through <code>net_poll</code>. Options: <code>address</code> (a number like <code>\"192.168.1.20\"</code> or <code>\"::1\"</code>, or a name; looking up a name can take a moment), <code>port</code>, and <code>protocol</code>, <code>key</code>, <code>timeout</code> as above. Also <code>net.client</code>."
+    },
+    {
+      "trigger": "net_close",
+      "contents": "net_close($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Says goodbye to everybody and closes the port. With <code>wait</code> (seconds, up to 10) it first stays until what was sent has arrived, or that long. A session nobody holds any more is closed by the garbage collector, with code 0. Also <code>net.close</code>."
+    },
+    {
+      "trigger": "net_disconnect",
+      "contents": "net_disconnect($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Sends a peer away, after what was sent to it before has arrived. <code>code</code> (0 to 255) is yours; the peer gets it with its <code>\"disconnect\"</code>. A client that disconnects peer 0 leaves. Returns <code>false</code> when that peer is not there. Also <code>net.disconnect</code>."
+    },
+    {
+      "trigger": "net_flush",
+      "contents": "net_flush($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Sends what is waiting now, without waiting for the next <code>net_poll</code>. Also <code>net.flush</code>."
+    },
+    {
+      "trigger": "net_history_new",
+      "contents": "net_history_new($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Remembers the last 32 snapshots of one list, to send and to read changes only. A host needs one for each peer and list; a client needs one for each list. Also <code>net.history.new</code>."
+    },
+    {
+      "trigger": "net_history_read",
+      "contents": "net_history_read($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Reads a snapshot and brings <code>items</code> up to date. <code>items</code> is a map from id to map; maps that are there are changed in place, new ones are added, and those that are gone are removed. Returns <code>{tick, added, removed}</code> (the last two are arrays of ids), or <code>null</code> when the snapshot cannot be used: it was damaged, older than the last one, or built on one that never arrived. What follows it in the packet can still be read. Also <code>net.history.read</code>."
+    },
+    {
+      "trigger": "net_history_tick",
+      "contents": "net_history_tick($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "What to tell the sender: the tick of the newest snapshot read, or 0 when a complete one is needed (at the start, and after one that could not be used). Also <code>net.history.tick</code>."
+    },
+    {
+      "trigger": "net_history_write",
+      "contents": "net_history_write($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Appends a snapshot of <code>list</code> to the packet. <code>list</code> is an array of maps, or a map whose values are the maps; each must have a number for every field (a field found through <code>setproto()</code> counts). <code>tick</code> is a whole number from 1 up that grows with every snapshot. <code>confirmed</code> is the tick the other side said it has (its <code>net_history_tick</code>): only what changed since then is written, and with 0, or a tick that is no longer remembered, everything. <code>hold</code> is an array of ids to leave as the other side knows them this time, for when a packet would get too big: they are caught up later. Also <code>net.history.write</code>."
+    },
+    {
+      "trigger": "net_host",
+      "contents": "net_host($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Opens a UDP port and returns a session that others can join. <code>options</code> is a map: <code>port</code> (0 lets the system pick one, see <code>net_port</code>), <code>players</code> (how many can play, the host included; 2 to 1024, default 4), <code>address</code> (listen on this one only, e.g. <code>\"127.0.0.1\"</code>; default: all), <code>protocol</code> (a whole number that must be the same on both sides, default 0), <code>key</code> (a string that must be the same; it keeps strangers out, but it travels unencrypted), <code>timeout</code> (seconds of silence after which the other side counts as gone, default 10). Raises an error when the port cannot be opened, and for an option it does not know. Also <code>net.host</code>."
+    },
+    {
+      "trigger": "net_id",
+      "contents": "net_id($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Your own number: 0 for a host, 1 and up for a client once it is connected, <code>null</code> before. Also <code>net.id</code>."
+    },
+    {
+      "trigger": "net_is_supported",
+      "contents": "net_is_supported($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "<code>false</code> when this FH was built without networking (as for the web), or when the program that runs the script switched it off. Then <code>net_host()</code> and <code>net_client()</code> raise an error; packets, schemas and histories still work. Also <code>net.is_supported</code>."
+    },
+    {
+      "trigger": "net_local_addresses",
+      "contents": "net_local_addresses($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The addresses of this machine that others on the same network can connect to, as an array of strings, IPv4 first. Also <code>net.local_addresses</code>."
+    },
+    {
+      "trigger": "net_packet_is_bad",
+      "contents": "net_packet_is_bad($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "<code>true</code> after a read went past the end or made no sense. From then on every read gives <code>0</code>, <code>false</code> or <code>\"\"</code> (for <code>read_number</code>: its lowest value). Also <code>net.packet.is_bad</code>."
+    },
+    {
+      "trigger": "net_packet_new",
+      "contents": "net_packet_new($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "An empty packet. It grows as needed, up to 256 KB. Also <code>net.packet.new</code>."
+    },
+    {
+      "trigger": "net_packet_read_bits",
+      "contents": "net_packet_read_bits($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Reads back what <code>write_bits</code> wrote, as an integer. Also <code>net.packet.read_bits</code>."
+    },
+    {
+      "trigger": "net_packet_read_bool",
+      "contents": "net_packet_read_bool($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "One bit. Also <code>net.packet.read_bool</code>."
+    },
+    {
+      "trigger": "net_packet_read_float",
+      "contents": "net_packet_read_float($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A 32-bit float. Infinity and NaN read as 0 and mark the packet as bad. Also <code>net.packet.read_float</code>."
+    },
+    {
+      "trigger": "net_packet_read_number",
+      "contents": "net_packet_read_number($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The number, with the same <code>bits</code>, <code>steps</code> and <code>min</code> as it was written. An integer when <code>steps</code> is 1. Also <code>net.packet.read_number</code>."
+    },
+    {
+      "trigger": "net_packet_read_string",
+      "contents": "net_packet_read_string($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A string. It may contain anything, so do not use it as a file name or print it to a terminal unchecked. Also <code>net.packet.read_string</code>."
+    },
+    {
+      "trigger": "net_packet_reset",
+      "contents": "net_packet_reset($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Empties the packet, to write it again. Also <code>net.packet.reset</code>."
+    },
+    {
+      "trigger": "net_packet_size",
+      "contents": "net_packet_size($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The size in bytes. Also <code>net.packet.size</code>."
+    },
+    {
+      "trigger": "net_packet_write_bits",
+      "contents": "net_packet_write_bits($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Appends a whole number from 0 up, in <code>bits</code> bits (1 to 32). A value that does not fit is an error. Also <code>net.packet.write_bits</code>."
+    },
+    {
+      "trigger": "net_packet_write_bool",
+      "contents": "net_packet_write_bool($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "One bit. Also <code>net.packet.write_bool</code>."
+    },
+    {
+      "trigger": "net_packet_write_float",
+      "contents": "net_packet_write_float($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A 32-bit float, for when you do not know the range. Also <code>net.packet.write_float</code>."
+    },
+    {
+      "trigger": "net_packet_write_number",
+      "contents": "net_packet_write_number($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A number in <code>bits</code> bits, with <code>steps</code> steps per unit (default 1), counted from <code>min</code> (default 0): <code>write_number(x, 14, 4)</code> keeps a quarter of a pixel and reaches 4095.75. The value is rounded to the nearest step and clamped to what fits. Also <code>net.packet.write_number</code>."
+    },
+    {
+      "trigger": "net_packet_write_string",
+      "contents": "net_packet_write_string($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A string of up to 65535 bytes, with its length. Also <code>net.packet.write_string</code>."
+    },
+    {
+      "trigger": "net_peers",
+      "contents": "net_peers($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The numbers of the peers that are connected, as an array. Also <code>net.peers</code>."
+    },
+    {
+      "trigger": "net_poll",
+      "contents": "net_poll($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The next thing that happened, as a map, or <code>null</code> when there is nothing more for now. Call it in a loop until it says <code>null</code>. With <code>wait</code> (seconds, up to 10) it stays that long for something to happen, which is how a program without a frame loop avoids spinning. It also sends what is waiting. Also <code>net.poll</code>."
+    },
+    {
+      "trigger": "net_port",
+      "contents": "net_port($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "The UDP port the session uses. Also <code>net.port</code>."
+    },
+    {
+      "trigger": "net_schema_new",
+      "contents": "net_schema_new($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Describes one kind of thing. <code>fields</code> is an array of <code>[name, bits, steps, small, min]</code>: <code>name</code> is the key in your maps, <code>bits</code>, <code>steps</code> and <code>min</code> are as for <code>write_number</code>, and <code>small</code> (default 0) is a number of bits in which a small change is sent instead of the whole value. Only the name and the bits are needed. The first field is the <b>id</b>: a whole number in 1 to 16 bits, different for every thing in a list. Up to 32 fields. Also <code>net.schema.new</code>."
+    },
+    {
+      "trigger": "net_send",
+      "contents": "net_send($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "Sends the packet's contents to one peer. <code>channel</code> is 0 to 7; each has its own order. A <code>reliable</code> packet is repeated until it arrives, and arrives in the order sent. Without it (the default) the packet is sent once: it may get lost, and one that arrives after a newer one of its channel is dropped. Returns <code>false</code> when that peer is not there. The packet can be used again. Up to 1204 bytes travel in one piece, which is what an unreliable packet should stay under. Also <code>net.send</code>."
+    },
+    {
+      "trigger": "net_simulate",
+      "contents": "net_simulate($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A bad network, for tests. <code>delay</code> and <code>jitter</code> (ms) hold back what arrives here; <code>loss</code> (0 to 1) drops that share of what arrives and of what is sent. An empty map switches it off. Also <code>net.simulate</code>."
+    },
+    {
+      "trigger": "net_state",
+      "contents": "net_state($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "<code>\"connecting\"</code> (a client before <code>\"connect\"</code>), <code>\"open\"</code> or <code>\"closed\"</code>. Also <code>net.state</code>."
+    },
+    {
+      "trigger": "net_stats",
+      "contents": "net_stats($0)",
+      "kind": [
+        "function",
+        "f",
+        "FH net"
+      ],
+      "details": "A map with <code>ping</code> and <code>jitter</code> (the round trip and how much it varies, in ms), <code>loss</code> (the share of reliable packets that had to be repeated lately, 0 to 1), <code>sent</code> and <code>received</code> (bytes) and <code>address</code>. <code>null</code> when that peer is not there. Also <code>net.stats</code>."
+    },
+    {
       "trigger": "next_key",
       "contents": "next_key($0)",
       "kind": [
@@ -900,7 +1250,7 @@
         "f",
         "FH os"
       ],
-      "details": "Runs <code>cmd</code> through the system shell; returns <code>true</code> if it exited with status 0. Also <code>os.command</code>."
+      "details": "Runs <code>cmd</code> through the system shell; returns <code>true</code> if it exited with status 0. On iOS, where an app may not start other programs, it runs nothing and returns <code>false</code>. Also <code>os.command</code>."
     },
     {
       "trigger": "os_difftime",
@@ -920,7 +1270,7 @@
         "f",
         "FH os"
       ],
-      "details": "Returns the host OS name: <code>\"linux\"</code>, <code>\"macOS\"</code>, <code>\"windows\"</code> or <code>\"bsd\"</code>. Also <code>os.getOS</code>."
+      "details": "Returns the host OS name: <code>\"linux\"</code>, <code>\"macOS\"</code>, <code>\"iOS\"</code>, <code>\"windows\"</code> or <code>\"bsd\"</code>. Also <code>os.getOS</code>."
     },
     {
       "trigger": "os_getenv",

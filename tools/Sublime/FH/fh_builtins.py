@@ -17,8 +17,10 @@ import sublime_plugin
 
 # The longer names come first so io.tar wins over io, and a name that is
 # itself a field (obj.math.) is not a namespace.
-NAMESPACE_BEFORE = re.compile(r'(?<![.\w])(io\s*\.\s*tar|math|io|string|os|json)\s*\.\s*\w*$')
-NAMESPACE_BEFORE_WORD = re.compile(r'(?<![.\w])(io\s*\.\s*tar|math|io|string|os|json)\s*\.\s*$')
+NAMESPACE_NAMES = (r'io\s*\.\s*tar|net\s*\.\s*packet|net\s*\.\s*schema|net\s*\.\s*history'
+                   r'|math|io|string|os|json|net')
+NAMESPACE_BEFORE = re.compile(r'(?<![.\w])(' + NAMESPACE_NAMES + r')\s*\.\s*\w*$')
+NAMESPACE_BEFORE_WORD = re.compile(r'(?<![.\w])(' + NAMESPACE_NAMES + r')\s*\.\s*$')
 SELECTOR = 'source.fh - comment - string'
 
 _data = None
@@ -50,6 +52,12 @@ def popup_html(name, dotted):
     return '<body id="fh-builtin">%s</body>' % body
 
 
+def families_of(ns):
+    """The namespaces inside another one: tar in io; packet, schema, history in net."""
+    return [name[len(ns) + 1:] for name in data()['namespaces']
+            if name.startswith(ns + '.') and '.' not in name[len(ns) + 1:]]
+
+
 def namespace_html(ns):
     fields = ', '.join('<code>%s</code>' % f for f in data()['namespaces'][ns])
     return '<body id="fh-builtin"><p>Namespace <code>%s</code>: %s.</p></body>' % (ns, fields)
@@ -75,13 +83,14 @@ class FhBuiltinsListener(sublime_plugin.EventListener):
                 completion_format=sublime.COMPLETION_FORMAT_SNIPPET,
                 kind=sublime.KIND_FUNCTION,
                 details=fn['doc_html'].split('<br>')[0]))
-        if ns == 'io':
+        for family in families_of(ns):
+            full = ns + '.' + family
             items.append(sublime.CompletionItem(
-                'tar',
-                annotation='io.tar',
-                completion='tar.',
+                family,
+                annotation=full,
+                completion=family + '.',
                 kind=sublime.KIND_NAMESPACE,
-                details='Tar archives: ' + ', '.join(data()['namespaces']['io.tar'])))
+                details=', '.join(data()['namespaces'][full])))
         return sublime.CompletionList(
             items, sublime.INHIBIT_WORD_COMPLETIONS | sublime.INHIBIT_EXPLICIT_COMPLETIONS)
 
@@ -98,8 +107,8 @@ class FhBuiltinsListener(sublime_plugin.EventListener):
             name = data()['namespaces'][ns].get(word)
             if name:
                 content = popup_html(name, True)
-            elif ns == 'io' and word == 'tar':
-                content = namespace_html('io.tar')
+            elif word in families_of(ns):
+                content = namespace_html(ns + '.' + word)
         elif not re.search(r'\.\s*$', before):
             if word in data()['functions']:
                 content = popup_html(word, False)

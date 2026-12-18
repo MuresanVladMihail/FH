@@ -122,6 +122,11 @@ keep one longer, store it where the collector sees it (a global, or a map the
 script holds) or pin it. `CLAUDE.md` describes the collector's roots in
 detail.
 
+A script can open UDP ports with the `net_*` functions. A host program that
+does not want that builds with `-DFH_NO_NET` (`make NET=0`), or calls
+`fh_set_net_enabled(prog, false)`. One that does, and has a frame loop, calls
+`fh_net_service()` once per frame. `src/fh.h` says more.
+
 ## The Language at a Glance
 
 - **Values:** `null`, booleans, integers and floats (separate types), strings,
@@ -151,10 +156,13 @@ values and examples in [`docs/doc.mkd`](docs/doc.mkd). The library includes:
 - reading and writing tar archives;
 - bcrypt and MD5;
 - an mt19937 random generator;
-- JSON parsing and pretty-printing.
+- JSON parsing and pretty-printing;
+- networking for games with a few friends (`net_*`): sessions over UDP,
+  packets packed to the bit, and lists sent as changes only. See section 2.10
+  of `docs/doc.mkd` and `examples/net/dots.fh`.
 
 The prefixed families can also be written with a dot: `math.sin(x)`,
-`string.split(s, ",")`, `io.tar.open(path)`, `json.parse(text)`. Both
+`string.split(s, ",")`, `io.tar.open(path)`, `json.parse(text)`, `net.host(options)`. Both
 spellings call the same function. See "Namespaces" in `docs/doc.mkd`.
 
 ## Docker Build
@@ -181,7 +189,8 @@ You can build and test `fh` using Docker (Alpine or Debian) without installing l
   sweep. Small objects come from a pool allocator.
 - **Size:** about 17k lines of C, plus the vendored cJSON, regex, tar, crypto,
   map and vector code.
-- **Dependencies:** none at run time.
+- **Dependencies:** none at run time. On Windows the networking links
+  `ws2_32` and `winmm`, which are part of the system.
 
 ## Error Reporting
 
@@ -350,6 +359,14 @@ FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT.
 IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE FOR ANY DAMAGES OR OTHER
 LIABILITY, WHETHER IN CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Third-party code
+
+FH contains [ENet](https://github.com/zpl-c/enet) (`src/enet/`, MIT licence,
+Copyright (c) 2002-2016 Lee Salzman, 2017-2022 Vladyslav Hrytsenko and Dominik
+Madarász), [microtar](https://github.com/rxi/microtar) (`src/tar/`, MIT) and
+cJSON, each with its licence in its directory or file. A program that ships FH
+with networking has to include ENet's notice, `src/enet/LICENSE`.
 
 ## Contributors
 

@@ -1,0 +1,177 @@
+#-
+Moving dots: the smallest game with friends.
+
+    ./fh examples/net/dots.fh host                  # in one terminal
+    ./fh examples/net/dots.fh join 127.0.0.1        # in another, up to three
+
+Every program moves one dot. The host knows where all of them are and sends
+that to everybody 20 times per second, as changes since the last snapshot each
+friend confirmed. Stop the host with Ctrl-C and the others notice.
+
+A third argument is the number of seconds to run (default 30), a fourth one
+after "join" makes the line bad: ./fh examples/net/dots.fh join 127.0.0.1 30 bad
+-#
+
+let PORT = 45100;
+let PROTOCOL = 1;         # change it whenever the two sides would not understand each other
+let WIDTH = 48;
+let HEIGHT = 12;
+let CH_DOT = 1;           # friend to host: where my dot is, and which snapshot I have
+let CH_WORLD = 2;         # host to friend: all the dots
+
+fn dot_fields() {
+    # name, bits, steps per cell, bits for a small change
+    return net_schema_new([["id", 3], ["x", 10, 8, 4], ["y", 10, 8, 4]]);
+}
+
+# A dot that bounces around the field on its own.
+fn Dot(id) {
+    let dot = {"id": id, "x": 4.0 + id * 9.0, "y": 2.0 + id * 2.0};
+    let vx = 0.30 + id * 0.05;
+    let vy = 0.11;
+    dot.move = fn() {
+        dot.x = dot.x + vx;
+        dot.y = dot.y + vy;
+        if (dot.x < 0 || dot.x > WIDTH - 1) { vx = 0 - vx; dot.x = math_clamp(dot.x, 0.0, WIDTH - 1.0); }
+        if (dot.y < 0 || dot.y > HEIGHT - 1) { vy = 0 - vy; dot.y = math_clamp(dot.y, 0.0, HEIGHT - 1.0); }
+    };
+    return dot;
+}
+
+fn draw(dots, status) {
+    let rows = [];
+    for (let y = 0; y < HEIGHT; y++) {
+        let row = [];
+        for (let x = 0; x < WIDTH; x++) { append(row, "."); }
+        append(rows, row);
+    }
+    let id = next_key(dots, null);
+    while (id != null) {
+        let d = dots[id];
+        let x = tointeger(math_clamp(d.x, 0, WIDTH - 1));
+        let y = tointeger(math_clamp(d.y, 0, HEIGHT - 1));
+        rows[y][x] = string_char(d.id);          # the dot's number
+        id = next_key(dots, id);
+    }
+    let text = "\e[H";                           # cursor to the top left
+    for (let y = 0; y < HEIGHT; y++) {
+        for (let x = 0; x < WIDTH; x++) { text = text + rows[y][x]; }
+        text = text + "\n";
+    }
+    print(text + status + "\e[K\n");
+}
+
+fn host(seconds) {
+    let session = net_host({"port": PORT, "players": 4, "protocol": PROTOCOL});
+    let fields = dot_fields();
+    let dots = {};                               # id -> dot; id 0 is the host's own
+    dots[0] = Dot(0);
+    let friends = {};                            # peer -> what we know about it
+    let out = net_packet_new();
+    print("\e[2J");
+    let addresses = net_local_addresses();
+    let where = "this machine only";
+    if (len(addresses) > 0) { where = addresses[0]; }
+
+    let end = os_monotonic() + seconds;
+    let tick = 0;
+    while (os_monotonic() < end) {
+        tick = tick + 1;
+        let e = session:poll(0.016);             # about 60 rounds per second
+        while (e != null) {
+            if (e.type == "connect") {
+                friends[e.peer] = {"history": net_history_new(fields), "confirmed": 0};
+                dots[e.peer] = {"id": e.peer, "x": 0.0, "y": 0.0};
+            } elif (e.type == "disconnect") {
+                delete(friends, e.peer);
+                delete(dots, e.peer);
+            } elif (e.channel == CH_DOT && contains_key(friends, e.peer)) {
+                let confirmed = e.packet:read_bits(32);
+                let x = e.packet:read_number(10, 8);
+                let y = e.packet:read_number(10, 8);
+                if (!e.packet:is_bad()) {        # else: wait for the next one
+                    friends[e.peer].confirmed = confirmed;
+                    dots[e.peer].x = math_clamp(x, 0.0, WIDTH - 1.0);
+                    dots[e.peer].y = math_clamp(y, 0.0, HEIGHT - 1.0);
+                }
+            }
+            e = session:poll();
+        }
+        dots[0].move();
+
+        if (tick % 3 == 0) {                     # 20 snapshots per second
+            let peer = next_key(friends, null);
+            while (peer != null) {
+                out:reset();
+                friends[peer].history:write(out, dots, tick, friends[peer].confirmed);
+                session:send(peer, CH_WORLD, out);
+                peer = next_key(friends, peer);
+            }
+            draw(dots, "host at " + where + ", port " + PORT + ", friends: " + len(friends));
+        }
+    }
+    session:close(0, 0.5);
+}
+
+fn join(address, seconds, bad) {
+    let session = net_client({"address": address, "port": PORT, "protocol": PROTOCOL});
+    if (bad) { session:simulate({"delay": 80, "jitter": 30, "loss": 0.1}); }
+    let history = net_history_new(dot_fields());
+    let dots = {};
+    let mine = null;
+    let out = net_packet_new();
+    print("\e[2J");
+
+    let end = os_monotonic() + seconds;
+    let tick = 0;
+    while (os_monotonic() < end && session:state() != "closed") {
+        tick = tick + 1;
+        let e = session:poll(0.016);
+        while (e != null) {
+            if (e.type == "connect") {
+                mine = Dot(session:id());
+            } elif (e.type == "disconnect") {
+                print("the host is gone: " + e.reason + "\n");
+            } elif (e.channel == CH_WORLD) {
+                history:read(e.packet, dots);
+            }
+            e = session:poll();
+        }
+        if (mine == null) { continue; }
+        mine.move();
+        dots[mine.id] = mine;                    # my own dot: where I say it is, not where the host saw it
+
+        if (tick % 2 == 0) {                     # 30 reports per second
+            out:reset();
+            out:write_bits(history:tick(), 32);
+            out:write_number(mine.x, 10, 8);
+            out:write_number(mine.y, 10, 8);
+            session:send(0, CH_DOT, out);
+        }
+        if (tick % 3 == 0) {
+            let stats = session:stats(0);
+            let ping = 0;
+            if (stats != null) { ping = tointeger(stats.ping); }
+            draw(dots, "I am dot " + mine.id + ", ping " + ping + " ms");
+        }
+    }
+    session:close(0, 0.5);
+}
+
+fn main(args) {
+    let role = "";
+    if (len(args) > 1) { role = args[1]; }
+    if (!net_is_supported()) {
+        print("this FH has no networking\n");
+    } elif (role == "host") {
+        let seconds = 30;
+        if (len(args) > 2) { seconds = tonumber(args[2]); }
+        host(seconds);
+    } elif (role == "join" && len(args) > 2) {
+        let seconds = 30;
+        if (len(args) > 3) { seconds = tonumber(args[3]); }
+        join(args[2], seconds, len(args) > 4);
+    } else {
+        print("usage: fh dots.fh host [seconds]\n       fh dots.fh join ADDRESS [seconds] [bad]\n");
+    }
+}
