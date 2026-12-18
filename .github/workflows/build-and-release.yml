@@ -77,6 +77,31 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_name }}
 
+  # The whole suite again under AddressSanitizer, then under gcdebug (asan
+  # plus the collector's root verifier, see CLAUDE.md). A use-after-free or a
+  # dangling GC root often still prints "ok" on a release build; here it
+  # fails the run. Leak checking is off: the interpreter does not free
+  # everything at exit, and that is not what these runs are for.
+  sanitizers:
+    name: Tests under ${{ matrix.target }}
+    needs: version
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [asan, gcdebug]
+    env:
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build (${{ matrix.target }})
+        run: make -j4 TARGETS=${{ matrix.target }}
+
+      - name: Run tests (${{ matrix.target }})
+        run: ./run_tests.sh
+
   build-macos:
     name: Build MacOS
     needs: version
@@ -186,7 +211,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [version, build-and-test, build-macos, build-windows]
+    needs: [version, build-and-test, sanitizers, build-macos, build-windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04
     permissions:
