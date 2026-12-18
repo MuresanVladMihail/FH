@@ -721,7 +721,8 @@ static int get_top_var_reg(struct fh_compiler *c, struct fh_src_loc loc) {
  * (`if (x) { f = fn() { return k; }; }`), which the compiler cannot know; a
  * count would close some other, still live variable's upvalue in its place.
  */
-static int get_close_upvals_operand(struct fh_compiler *c, struct fh_src_loc loc, int first_var_reg) {
+static int get_close_upvals_operand(struct fh_compiler *c, struct fh_src_loc loc,
+                                    int first_var_reg) {
     struct func_info *fi = get_cur_func_info(c, loc);
     if (!fi)
         return -1;
@@ -733,7 +734,7 @@ static int get_close_upvals_operand(struct fh_compiler *c, struct fh_src_loc loc
         if (ri->alloc && ri->used_by_inner_func) {
             if (ri->var == TMP_VARIABLE)
                 return fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: tmp reg used by inner function");
-            if (i + 1 > 0xff) // RA is 8 bits
+            if (i + 1 >= MAX_FUNC_REGS) // RA (8 bits) must hold 1 + the register
                 return fh_compiler_error(c, loc, "too many registers used");
             return i + 1;
         }
@@ -2710,7 +2711,9 @@ static int compile_block(struct fh_compiler *c, struct fh_src_loc loc,
         return -1;
     switch (bi->type) {
         case COMP_BLOCK_WHILE:
-            if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, close_from, bi->start_addr - get_cur_pc(c, loc) - 1)) < 0)
+            if (add_instr(c, loc,
+                          MAKE_INSTR_AS(OPC_JMP, close_from,
+                                        bi->start_addr - get_cur_pc(c, loc) - 1)) < 0)
                 return -1;
             break;
         case COMP_BLOCK_FUNC:

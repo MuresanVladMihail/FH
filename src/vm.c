@@ -1626,6 +1626,7 @@ op_CALL: {
     }
 
 op_JMP: {
+        pc += rs;
         // RA != 0: leaving a scope whose variables start at register RA-1.
         // Close every upvalue still open at or above it (open_upvals is
         // ordered highest address first); the ones never opened because
@@ -1635,8 +1636,6 @@ op_JMP: {
             while (vm->open_upvals && vm->open_upvals->val >= close_from)
                 close_upval(vm);
         }
-
-        pc += rs;
         DISPATCH();
     }
 
