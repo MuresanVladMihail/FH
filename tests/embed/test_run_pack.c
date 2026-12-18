@@ -11,7 +11,10 @@
  *  - with no function to call, the status came from an uninitialised
  *    struct fh_value, so `ret == 0` could be false and fh_config() skipped;
  *  - each call opened the pack again and never closed the one before, so
- *    every call but the last leaked a FILE.
+ *    every call but the last leaked a FILE;
+ *  - a chunk that failed to compile with a function declared twice left
+ *    everything the compiler had made pinned, never to be collected, in a
+ *    program the host goes on using.
  *
  * An uninitialised read is only seen where it finds what fill_stack() left.
  * fh_run_string()'s always does. fh_run_pack()'s, in call_script_main(), does
@@ -28,6 +31,7 @@
 #include <string.h>
 
 #include "../../src/fh.h"
+#include "../../src/fh_internal.h"
 
 #if defined(__unix__) || defined(__APPLE__)
 #include <fcntl.h>
@@ -145,6 +149,24 @@ static void run_string_without_main(void) {
     fh_deinit(prog);
 }
 
+/* fh_compile() pins what it makes until the program can reach it, and puts
+ * the pins back as they were when it is done. A function declared twice
+ * returned before that. */
+static void failed_compile_unpins(void) {
+    struct fh_program *prog = fh_new_program();
+    check(prog != NULL, "fh_new_program()");
+    if (!prog)
+        return;
+    const int pinned = fh_get_pin_state(prog);
+    struct fh_input *in = fh_open_input_string("fn f() { return [1, 2]; }\nfn f() {}\n");
+    check(in != NULL, "fh_open_input_string()");
+    if (in) {
+        check(fh_compile_input(prog, in) < 0, "a function declared twice does not compile");
+        check(fh_get_pin_state(prog) == pinned, "a chunk that fails to compile leaves no pins");
+    }
+    fh_deinit(prog);
+}
+
 int main(int argc, char **argv) {
     const char *pack = argc > 1 ? argv[1] : DEFAULT_PACK;
     if (write_pack(pack) < 0) {
@@ -160,6 +182,9 @@ int main(int argc, char **argv) {
 
     fh_init();
     run_string_without_main();
+
+    fh_init();
+    failed_compile_unpins();
 
     remove(pack);
     if (failures) {

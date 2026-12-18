@@ -3111,128 +3111,134 @@ err:
     return -1;
 }
 
-int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
-    reset_compiler(c);
-    c->ast = ast;
-
-    int pin_state = fh_get_pin_state(c->prog);
-
-    /* Declare every global before anything is compiled, so that a function
-     * body and an initializer alike resolve the names as globals no matter
-     * what order they appear in. The values arrive later, from <globals>. */
-    for (int i = 0; i < c->ast->global_vars_vector->length; i++) {
+/* Declares every global before anything is compiled, so that a function
+ * body and an initializer alike resolve the names as globals no matter
+ * what order they appear in. The values arrive later, from <globals>. */
+static int declare_globals(struct fh_compiler *c) {
+    for (size_t i = 0; i < c->ast->global_vars_vector->length; i++) {
         struct fh_p_global_var *gv = c->ast->global_vars_vector->data[i];
 
         const char *name = fh_get_ast_symbol(c->ast, gv->name);
-        if (!name) {
-            fh_compiler_error(c, gv->loc, "INTERNAL COMPILER ERROR: can't find global variable name");
-            goto err;
-        }
+        if (!name)
+            return fh_compiler_error(c, gv->loc,
+                                     "INTERNAL COMPILER ERROR: can't find global variable name");
 
         // A script's own global may take over a std namespace name.
         fh_claim_std_namespace(c->prog, name);
 
         // Check if already exists
-        if (fh_get_global_var(c->prog, name)) {
-            fh_compiler_error(c, gv->loc, "global variable '%s' already exists", name);
-            goto err;
-        }
+        if (fh_get_global_var(c->prog, name))
+            return fh_compiler_error(c, gv->loc, "global variable '%s' already exists", name);
 
         struct fh_value init_val = fh_new_null();
-        if (fh_add_global_var(c->prog, name, &init_val) < 0) {
-            fh_compiler_error(c, gv->loc, "out of memory");
-            goto err;
-        }
+        if (fh_add_global_var(c->prog, name, &init_val) < 0)
+            return fh_compiler_error(c, gv->loc, "out of memory");
     }
-
-    for (int i = 0; i < c->ast->func_vector->length; i++) {
-        struct fh_p_named_func *f = c->ast->func_vector->data[i];
-
-        const char *name = get_func_name(c, f);
-        if (!name)
-            goto err;
-        if (fh_get_global_func_by_name(c->prog, name))
-            return fh_compiler_error(c, f->loc, "function '%s' already exists", name);
-        // Globals resolve before functions, so a namespace map named like
-        // this function would hide it.
-        fh_claim_std_namespace(c->prog, name);
-
-        struct fh_func_def *func_def = new_func_def(c, f->loc, name, f->func->data.func.n_params);
-        if (!func_def) {
-            fh_compiler_error(c, f->loc, "out of memory");
-            goto err;
-        }
-
-        struct fh_closure *closure = fh_make_closure(c->prog, true, func_def);
-        if (!closure) {
-            fh_compiler_error(c, f->loc, "out of memory");
-            goto err;
-        }
-
-        if (f->func->data.func.doc_string) {
-            closure->doc_string = fh_make_string(c->prog, true, f->func->data.func.doc_string);
-            if (fh_dump_doc) {
-                printf("documentation for function '%s' in %s:%d:%d: %s\n", name,
-                       fh_get_symbol_name(&c->prog->src_file_names, f->loc.file_id),
-                       f->loc.line, f->loc.col, f->func->data.func.doc_string);
-            }
-            free(f->func->data.func.doc_string);
-            f->func->data.func.doc_string = NULL; // fh_free_expr() frees it otherwise
-        } else {
-            closure->doc_string = NULL;
-        }
-
-        if (fh_add_global_func(c->prog, closure) < 0) {
-            fh_compiler_error(c, f->loc, "out of memory");
-            goto err;
-        }
-    }
-
-    for (int i = 0; i < c->ast->func_vector->length; i++) {
-        struct fh_p_named_func *f = c->ast->func_vector->data[i];
-
-        const char *name = get_func_name(c, f);
-        if (!name)
-            goto err;
-        struct fh_closure *closure = fh_get_global_func_by_name(c->prog, name);
-        if (!closure) {
-            fh_compiler_error(c, f->loc, "INTERNAL COMPILER ERROR: can't find function '%s'", name);
-            goto err;
-        }
-        if (compile_named_func(c, f, closure->func_def) < 0)
-            goto err;
-    }
-
-    /* Last, so an initializer may call any function in the chunk. */
-    if (c->ast->global_vars_vector->length > 0) {
-        const struct fh_p_global_var *first = c->ast->global_vars_vector->data[0];
-
-        struct fh_func_def *func_def = new_func_def(c, first->loc, "<globals>", 0);
-        if (!func_def) {
-            fh_compiler_error(c, first->loc, "out of memory");
-            goto err;
-        }
-
-        struct fh_closure *closure = fh_make_closure(c->prog, true, func_def);
-        if (!closure) {
-            fh_compiler_error(c, first->loc, "out of memory");
-            goto err;
-        }
-        closure->doc_string = NULL;
-
-        if (compile_globals_init(c, func_def) < 0)
-            goto err;
-
-        /* Handed to fh_compile_input(), which runs it and clears the slot.
-         * It is a GC root in the meantime -- nothing else refers to it. */
-        c->prog->globals_init = closure;
-    }
-
-    fh_restore_pin_state(c->prog, pin_state);
     return 0;
+}
 
-err:
+/* f's docstring, if it has one, onto its closure, as a string of the
+ * program's; fh -o prints it too. */
+static void set_doc_string(struct fh_compiler *c, struct fh_p_named_func *f,
+                           struct fh_closure *closure, const char *name) {
+    char *doc = f->func->data.func.doc_string;
+    closure->doc_string = NULL;
+    if (!doc)
+        return;
+    closure->doc_string = fh_make_string(c->prog, true, doc);
+    if (fh_dump_doc) {
+        printf("documentation for function '%s' in %s:%d:%d: %s\n", name,
+               fh_get_symbol_name(&c->prog->src_file_names, f->loc.file_id), f->loc.line,
+               f->loc.col, doc);
+    }
+    free(doc);
+    f->func->data.func.doc_string = NULL; // fh_free_expr() frees it otherwise
+}
+
+/* A closure for f, among the program's functions, so that every function in
+ * the chunk can call it. Its code is compiled once all are declared. */
+static int declare_func(struct fh_compiler *c, struct fh_p_named_func *f) {
+    const char *name = get_func_name(c, f);
+    if (!name)
+        return -1;
+    if (fh_get_global_func_by_name(c->prog, name))
+        return fh_compiler_error(c, f->loc, "function '%s' already exists", name);
+    // Globals resolve before functions, so a namespace map named like
+    // this function would hide it.
+    fh_claim_std_namespace(c->prog, name);
+
+    struct fh_func_def *func_def = new_func_def(c, f->loc, name, f->func->data.func.n_params);
+    if (!func_def)
+        return fh_compiler_error(c, f->loc, "out of memory");
+
+    struct fh_closure *closure = fh_make_closure(c->prog, true, func_def);
+    if (!closure)
+        return fh_compiler_error(c, f->loc, "out of memory");
+    set_doc_string(c, f, closure, name);
+
+    if (fh_add_global_func(c->prog, closure) < 0)
+        return fh_compiler_error(c, f->loc, "out of memory");
+    return 0;
+}
+
+/* The code of every function declare_func() declared. */
+static int compile_funcs(struct fh_compiler *c) {
+    for (size_t i = 0; i < c->ast->func_vector->length; i++) {
+        struct fh_p_named_func *f = c->ast->func_vector->data[i];
+
+        const char *name = get_func_name(c, f);
+        if (!name)
+            return -1;
+        struct fh_closure *closure = fh_get_global_func_by_name(c->prog, name);
+        if (!closure)
+            return fh_compiler_error(c, f->loc, "INTERNAL COMPILER ERROR: can't find function '%s'",
+                                     name);
+        if (compile_named_func(c, f, closure->func_def) < 0)
+            return -1;
+    }
+    return 0;
+}
+
+/* <globals>, which runs the initializers. Last, so an initializer may call
+ * any function in the chunk. */
+static int make_globals_init(struct fh_compiler *c) {
+    if (c->ast->global_vars_vector->length == 0)
+        return 0;
+    const struct fh_p_global_var *first = c->ast->global_vars_vector->data[0];
+
+    struct fh_func_def *func_def = new_func_def(c, first->loc, "<globals>", 0);
+    if (!func_def)
+        return fh_compiler_error(c, first->loc, "out of memory");
+
+    struct fh_closure *closure = fh_make_closure(c->prog, true, func_def);
+    if (!closure)
+        return fh_compiler_error(c, first->loc, "out of memory");
+    closure->doc_string = NULL;
+
+    if (compile_globals_init(c, func_def) < 0)
+        return -1;
+
+    /* Handed to fh_compile_input(), which runs it and clears the slot.
+     * It is a GC root in the meantime -- nothing else refers to it. */
+    c->prog->globals_init = closure;
+    return 0;
+}
+
+int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
+    reset_compiler(c);
+    c->ast = ast;
+
+    // What is made here stays pinned until the program can reach it, and
+    // the pins go whatever happens. A function declared twice returned
+    // before they went, and left all made so far pinned for good.
+    const int pin_state = fh_get_pin_state(c->prog);
+    int ret = declare_globals(c);
+    for (size_t i = 0; ret == 0 && i < c->ast->func_vector->length; i++)
+        ret = declare_func(c, c->ast->func_vector->data[i]);
+    if (ret == 0)
+        ret = compile_funcs(c);
+    if (ret == 0)
+        ret = make_globals_init(c);
     fh_restore_pin_state(c->prog, pin_state);
-
-    return -1;
+    return ret;
 }
