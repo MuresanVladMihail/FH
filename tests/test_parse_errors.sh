@@ -143,6 +143,61 @@ bad "1:4: expected '('" 'fn f() {}'
 good "7" 'let f = fn(): "seven" { return 7; }; print(f());'
 good "8" 'let f = fn: "no parentheses" { return 8; }; print(f());'
 
+# --- a file: functions, global variables and includes ---
+
+# The global used to be left behind when the tokenizer failed after 'let'.
+bad_file "1:5: invalid character: '@'" 'let @'
+bad_file "1:5: expected variable name" 'let = 1;'
+bad_file "1:6: expected '='" 'let x;'
+bad_file "1:7: invalid character: '@'" 'let x @'
+bad_file "1:9: unexpected ';'" 'let x = ;'
+bad_file "2:0: unexpected '<end-of-file>'" 'let x = 1'
+bad_file "1:17: non-default parameter follows default parameter" 'fn main(a = 1, b) {}'
+bad_file "1:22: expected variable name" 'fn main(a = 1) { let = 1; }'
+bad_file "1:24: expected variable name" 'fn main(): "doc" { let = 1; }'
+bad_file "1:29: expected '('" 'fn main() { repeat {} until x; }'
+bad_file "1:4: expected function name" 'fn () {}'
+bad_file "1:4: invalid character: '@'" 'fn @'
+bad_file "1:10: expected name" 'fn main( {}'
+bad_file "2:0: unexpected '<end-of-file>'" 'fn main() {'
+bad_file "1:25: unexpected '}'" 'fn main() { print(1); } }'
+bad_file "1:1: unexpected '}'" '}'
+bad_file "1:1: unexpected 'print'" 'print(1);'
+bad_file "1:9: can't open file 'missing.fh'" 'include "missing.fh";'
+bad_file "1:9: expected string" 'include 5;'
+bad_file "1:9: invalid character: '@'" 'include @'
+bad_file "2:0: expected string" 'include'
+
+# The compiler freed the docstring of a function it declared, and the AST
+# never did: a function after the error used to leave its docstring behind.
+bad_file "2:4: function 'a' already exists" 'fn a() {}
+fn a() {}
+fn b(): "doc" {}
+fn main() {}'
+bad_file "2:1: global variable 'x' already exists" 'let x = 1;
+let x = 2;
+fn b(): "doc" {}
+fn main() {}'
+
+# An error in an included file is reported there.
+printf 'fn f(a = 1, b) {}\n' >"$tmp/inc.fh"
+run_file 'include "inc.fh";
+fn main() {}'
+check "an error in an included file" 1 "inc.fh:1:14: non-default parameter follows default parameter"
+
+# eval() parses a file too, and a program that catches the error goes on:
+# whatever a failed parse leaves behind piles up.
+run_file 'fn main() {
+    let sources = ["let @", "fn f(a = 1, b) {}", "fn f() { repeat {} until x; }",
+                   "fn a() {} fn a() {} fn b(): \"doc\" {}", "fn f(): \"doc\" { let = 1; }"];
+    for (let i = 0; i < len(sources); i++) {
+        let r = pcall(eval, sources[i], "f");
+        assert(!r.ok, sources[i]);
+    }
+    print("still running\n");
+}'
+check "eval() of programs that do not parse" 0 "still running"
+
 if [ "$failed" -ne 0 ]; then
     echo "$failed check(s) failed"
     exit 1

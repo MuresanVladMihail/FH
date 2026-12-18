@@ -383,6 +383,45 @@ static bool expr_is_lvalue(struct fh_p_expr *e) {
     return e->type == EXPR_VAR || e->type == EXPR_INDEX || e->type == EXPR_OPTIONAL_INDEX;
 }
 
+/*
+ * container.name, after the '.', the container being the operand on top of
+ * opns. The name's string used to be made first, and was left behind when
+ * the stack then failed to give a container, out of memory.
+ */
+static int parse_field(struct fh_parser *p, struct fh_p_expr **opns, struct opr_info **oprs) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_symbol(&tok)) {
+        fh_parse_error(p, tok.loc, "expected name");
+        return -1;
+    }
+    if (resolve_expr_stack(p, tok.loc, opns, oprs, FUNC_CALL_PREC) < 0)
+        return -1;
+    struct fh_p_expr *container = pop_opn(opns);
+    if (!container) {
+        fh_parse_error(p, tok.loc, "syntax error (no container on stack!)");
+        return -1;
+    }
+
+    const char *name = fh_get_token_symbol(p->ast, &tok);
+    struct fh_p_expr *index = new_expr(p, tok.loc, EXPR_STRING, 0);
+    struct fh_p_expr *expr = new_expr(p, tok.loc, EXPR_INDEX, 0);
+    if (index)
+        index->data.str = fh_buf_add_string(&p->ast->string_pool, name, strlen(name));
+    if (!index || !expr || index->data.str < 0) {
+        free(index);
+        free(expr);
+        fh_free_expr(container);
+        fh_parse_error_oom(p, tok.loc);
+        return -1;
+    }
+    expr->data.index.container = container;
+    expr->data.index.index = index;
+    push_opn(opns, expr);
+    return 0;
+}
+
 static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char *stop_chars) {
     struct fh_p_expr *opns = NULL;
     struct opr_info *oprs = NULL;
@@ -552,43 +591,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 fh_parse_error(p, tok.loc, "unexpected '.'");
                 goto err;
             }
-
-            if (get_token(p, &tok) < 0)
+            if (parse_field(p, &opns, &oprs) < 0)
                 goto err;
-            if (!tok_is_symbol(&tok)) {
-                fh_parse_error(p, tok.loc, "expected name");
-                goto err;
-            }
-            struct fh_p_expr *index = new_expr(p, tok.loc, EXPR_STRING, 0);
-            if (!index)
-                goto err;
-            const char *index_str = fh_get_token_symbol(p->ast, &tok);
-            index->data.str = fh_buf_add_string(&p->ast->string_pool,
-                                                index_str, strlen(index_str));
-            if (index->data.str < 0) {
-                free(index);
-                fh_parse_error_oom(p, tok.loc);
-                goto err;
-            }
-
-            if (resolve_expr_stack(p, tok.loc, &opns, &oprs, FUNC_CALL_PREC) < 0)
-                goto err;
-            struct fh_p_expr *container = pop_opn(&opns);
-            if (!container) {
-                fh_parse_error(p, tok.loc, "syntax error (no container on stack!)");
-                goto err;
-            }
-
-            struct fh_p_expr *expr = new_expr(p, tok.loc, EXPR_INDEX, 0);
-            if (!expr) {
-                fh_free_expr(container);
-                fh_free_expr(index);
-                goto err;
-            }
-            expr->data.index.container = container;
-            expr->data.index.index = index;
-
-            push_opn(&opns, expr);
             continue;
         }
         /* [ */
@@ -1377,6 +1381,16 @@ err:
     return NULL;
 }
 
+/* Appends stmt to block, or frees it: a statement vec_push() could not add was
+ * left behind. */
+static int push_stmt(struct fh_parser *p, struct fh_p_stmt_block *block, struct fh_p_stmt *stmt) {
+    if (vec_push(&block->stmt_vector, stmt) == 0)
+        return 0;
+    fh_parse_error_oom(p, stmt->loc);
+    fh_free_stmt(stmt);
+    return -1;
+}
+
 static struct fh_p_stmt_block *parse_block_after_first_token(
     struct fh_parser *p, struct fh_token *tok,
     struct fh_p_stmt_block *block, bool allow_semicolon) {
@@ -1389,8 +1403,8 @@ static struct fh_p_stmt_block *parse_block_after_first_token(
         }
         if (tok_is_punct(tok, ';')) {
             struct fh_p_stmt *stmt = new_stmt(p, tok->loc, STMT_EMPTY, 0);
-            if (!stmt) goto err;
-            vec_push(&block->stmt_vector, stmt);
+            if (!stmt || push_stmt(p, block, stmt) < 0)
+                goto err;
             return block;
         }
     } else {
@@ -1408,9 +1422,8 @@ static struct fh_p_stmt_block *parse_block_after_first_token(
 
         unget_token(p, tok);
         struct fh_p_stmt *stmt = parse_stmt(p);
-        if (!stmt)
+        if (!stmt || push_stmt(p, block, stmt) < 0)
             goto err;
-        vec_push(&block->stmt_vector, stmt);
     }
 
     return block;
@@ -1680,14 +1693,72 @@ int fh_parse_function_body(struct fh_parser *p, struct fh_ast *ast, struct fh_in
             return 0;
         unget_token(p, &tok);
         struct fh_p_stmt *stmt = parse_stmt(p);
-        if (!stmt)
+        if (!stmt || push_stmt(p, body, stmt) < 0)
             return -1;
-        if (vec_push(&body->stmt_vector, stmt) != 0) {
-            fh_parse_error_oom(p, stmt->loc);
-            fh_free_stmt(stmt);
-            return -1;
-        }
     }
+}
+
+/* let name = expr; at the top of a file, after the 'let': a global variable.
+ * On an error it frees the variable, one vec_push() could not add too. */
+static int parse_global_var(struct fh_parser *p, struct fh_src_loc loc) {
+    struct fh_p_global_var *var = fh_new_global_var(p->ast, loc);
+    if (!var) {
+        fh_parse_error_oom(p, loc);
+        return -1;
+    }
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        goto err;
+    if (!tok_is_symbol(&tok)) {
+        fh_parse_error_expected(p, tok.loc, "variable name");
+        goto err;
+    }
+    var->name = tok.data.symbol_id;
+
+    if (get_token(p, &tok) < 0)
+        goto err;
+    if (!tok_is_op(&tok, "=")) {
+        fh_parse_error_expected(p, tok.loc, "'='");
+        goto err;
+    }
+    // parse_expr() with consume_stop=true takes the ';' too
+    var->init_val = parse_expr(p, true, ";");
+    if (!var->init_val)
+        goto err;
+    if (vec_push(p->ast->global_vars_vector, var) != 0) {
+        fh_parse_error_oom(p, loc);
+        goto err;
+    }
+    return 0;
+
+err:
+    fh_free_global_var(var);
+    return -1;
+}
+
+/* fn name(...) {...} at the top of a file, after the 'fn'. */
+static int parse_global_func(struct fh_parser *p) {
+    struct fh_p_named_func *func = parse_named_func(p);
+    if (!func)
+        return -1;
+    if (vec_push(p->ast->func_vector, func) != 0) {
+        fh_parse_error_oom(p, func->loc);
+        fh_free_named_func(func);
+        return -1;
+    }
+    return 0;
+}
+
+/* What a file has at the top: functions, global variables and includes. */
+static int parse_top_level(struct fh_parser *p, struct fh_token *tok) {
+    if (tok_is_keyword(tok, KW_FUNCTION))
+        return parse_global_func(p);
+    if (tok_is_keyword(tok, KW_LET))
+        return parse_global_var(p, tok->loc);
+    if (tok_is_keyword(tok, KW_INCLUDE))
+        return process_include(p);
+    fh_parse_error(p, tok->loc, "unexpected '%s'", fh_dump_token(p->ast, tok));
+    return -1;
 }
 
 int fh_parse(struct fh_parser *p, struct fh_ast *ast, struct fh_input *in) {
@@ -1698,70 +1769,12 @@ int fh_parse(struct fh_parser *p, struct fh_ast *ast, struct fh_input *in) {
         return -1;
 
     struct fh_token tok;
-    while (1) {
+    while (true) {
         if (get_token(p, &tok) < 0)
             return -1;
-
         if (tok_is_eof(&tok))
-            break;
-
-        if (tok_is_keyword(&tok, KW_FUNCTION)) {
-            struct fh_p_named_func *func = parse_named_func(p);
-            if (!func)
-                return -1;
-            vec_push(p->ast->func_vector, func);
-            continue;
-        }
-        if (tok_is_keyword(&tok, KW_LET)) {
-            // Parse global variable: let name = value;
-            struct fh_p_global_var *var = fh_new_global_var(p->ast, tok.loc);
-            if (!var) {
-                fh_parse_error_oom(p, tok.loc);
-                return -1;
-            }
-
-            // Variable name
-            if (get_token(p, &tok) < 0) {
-                fh_free_global_var(var);
-                return -1;
-            }
-            if (!tok_is_symbol(&tok)) {
-                fh_free_global_var(var);
-                fh_parse_error_expected(p, tok.loc, "variable name");
-                return -1;
-            }
-            var->name = tok.data.symbol_id;
-
-            // '=' sign
-            if (get_token(p, &tok) < 0) {
-                fh_free_global_var(var);
-                return -1;
-            }
-            if (!tok_is_op(&tok, "=")) {
-                fh_free_global_var(var);
-                fh_parse_error_expected(p, tok.loc, "'='");
-                return -1;
-            }
-
-            // Initial value expression (parse_expr with consume_stop=true will consume the semicolon)
-            var->init_val = parse_expr(p, true, ";");
-            if (!var->init_val) {
-                fh_free_global_var(var);
-                return -1;
-            }
-
-            vec_push(p->ast->global_vars_vector, var);
-            continue;
-        }
-        if (tok_is_keyword(&tok, KW_INCLUDE)) {
-            if (process_include(p) < 0)
-                return -1;
-            continue;
-        }
-
-        fh_parse_error(p, tok.loc, "unexpected '%s'", fh_dump_token(p->ast, &tok));
-        return -1;
+            return 0;
+        if (parse_top_level(p, &tok) < 0)
+            return -1;
     }
-
-    return 0;
 }
