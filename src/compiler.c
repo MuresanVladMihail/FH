@@ -2529,7 +2529,9 @@ static int compile_for(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p
     if (fused < 0)
         return -1;
     if (!fused) {
-        if (compile_expr_discard(c, stmt_for->increment) < 0) {
+        // an empty step (`for (...; ...;)`) is EXPR_NONE: nothing to emit
+        if (stmt_for->increment->type != EXPR_NONE &&
+            compile_expr_discard(c, stmt_for->increment) < 0) {
             fh_compiler_error(c, stmt_for->stmt->loc, "failed to compile increment section in for-loop");
             return -1;
         }

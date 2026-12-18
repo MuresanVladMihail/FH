@@ -1,0 +1,75 @@
+# Every clause of a for loop may be left out (docs/doc.mkd 1.5):
+# an empty test loops until break or return, an empty step does nothing.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+fn empty_step() {
+    let t = 0;
+    for (let i = 0; i < 5;) {
+        i = i + 1;
+        if (i == 3) { continue; }
+        t = t + i;
+    }
+    check(t, 1 + 2 + 4 + 5, "empty step with continue");
+
+    let u = 0;
+    for (let i = 0; i < 5; ) { i++; u = u + i; }
+    check(u, 15, "empty step with a space before )");
+}
+
+fn empty_test() {
+    let t = 0;
+    for (let i = 0; ; i = i + 1) {
+        if (i > 3) { break; }
+        t = t + i;
+    }
+    check(t, 6, "empty test");
+
+    let i = 0;
+    for (; ; i++) {
+        if (i == 7) { break; }
+    }
+    check(i, 7, "empty init and test");
+}
+
+fn all_empty() {
+    let n = 0;
+    for (;;) {
+        n++;
+        if (n == 10) { break; }
+    }
+    check(n, 10, "for (;;)");
+
+    let found = fn(limit) {
+        let k = 0;
+        for (;;) {
+            k = k + 3;
+            if (k > limit) { return k; }
+        }
+    };
+    check(found(10), 12, "return out of for (;;)");
+}
+
+fn empty_clauses_and_closures() {
+    let fs = [];
+    for (let i = 0; i < 3;) {
+        let k = i * 2;
+        append(fs, fn() { return k; });
+        i++;
+    }
+    check(fs[0](), 0, "closure, empty step, round 0");
+    check(fs[2](), 4, "closure, empty step, round 2");
+}
+
+fn main() {
+    empty_step();
+    empty_test();
+    all_empty();
+    empty_clauses_and_closures();
+    print("ok\n");
+}
