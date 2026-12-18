@@ -2171,6 +2171,29 @@ static int compile_if(struct fh_compiler *c, struct fh_src_loc loc,
     return 0;
 }
 
+/*
+ * A loop body that is a single statement, not a block (`for (...) if (x)
+ * break;`). It declares no variables, but break/continue inside it still
+ * need a loop to belong to: give it a loop block record for its duration.
+ */
+static int compile_loop_body_stmt(struct fh_compiler *c, struct fh_p_stmt *stmt,
+                                  enum compiler_block_type block_type) {
+    struct func_info *fi = get_cur_func_info(c, stmt->loc);
+    if (!fi)
+        return -1;
+    struct block_info *bi = new_block_info(fi);
+    if (!bi)
+        return fh_compiler_error(c, stmt->loc, "out of memory");
+    bi->type = block_type;
+    bi->start_addr = -1;
+    bi->parent_num_regs = get_top_var_reg(c, stmt->loc) + 1;
+    const int bi_index = block_info_stack_size(&fi->blocks) - 1;
+
+    const int ret = compile_stmt(c, stmt);
+    block_info_stack_set_size(&fi->blocks, bi_index);
+    return ret;
+}
+
 static int compile_while(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p_stmt_while *stmt_while) {
     struct func_info *fi = get_cur_func_info(c, loc);
     if (!fi)
@@ -2269,7 +2292,7 @@ static int compile_while(struct fh_compiler *c, struct fh_src_loc loc, struct fh
             break;
 
         default:
-            if (compile_stmt(c, stmt_while->stmt) < 0)
+            if (compile_loop_body_stmt(c, stmt_while->stmt, COMP_BLOCK_WHILE) < 0)
                 return -1;
             if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, 0, start_addr - get_cur_pc(c, loc) - 1)) < 0)
                 return -1;
@@ -2328,10 +2351,12 @@ static int compile_repeat(struct fh_compiler *c, struct fh_src_loc loc, struct f
                 return -1;
             break;
         default:
-            if (compile_stmt(c, stmt_while->stmt) < 0)
+            if (compile_loop_body_stmt(c, stmt_while->stmt, COMP_BLOCK_FOR) < 0)
                 return -1;
     }
 
+    // `continue` lands on the test, like reaching the end of the body does
+    const int test_addr = get_cur_pc(c, loc);
     if (compile_test(c, stmt_while->test, true) < 0)
         return -1;
     free_tmp_regs(c, loc);
@@ -2354,7 +2379,7 @@ static int compile_repeat(struct fh_compiler *c, struct fh_src_loc loc, struct f
         int continue_addr;
         if (int_stack_pop(&fi->continue_addrs, &continue_addr) < 0)
             return fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: can't pop continue address");
-        if (set_jmp_target(c, loc, continue_addr, start_addr) < 0)
+        if (set_jmp_target(c, loc, continue_addr, test_addr) < 0)
             return -1;
     }
     return 0;
@@ -2514,7 +2539,7 @@ static int compile_for(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p
         }
 
         default:
-            if (compile_stmt(c, stmt_for->stmt) < 0)
+            if (compile_loop_body_stmt(c, stmt_for->stmt, COMP_BLOCK_FOR) < 0)
                 return -1;
     }
 
@@ -2667,12 +2692,18 @@ static int compile_block(struct fh_compiler *c, struct fh_src_loc loc,
     bi->type = block_type;
     bi->start_addr = block_start_addr;
     bi->parent_num_regs = get_top_var_reg(c, loc) + 1;
+    // Blocks compiled below push onto the same stack and may move it, so
+    // keep the index, not the pointer.
+    const int bi_index = block_info_stack_size(&fi->blocks) - 1;
 
     for (int i = 0; i < block->stmt_vector.length; i++) {
         struct fh_p_stmt *s = block->stmt_vector.data[i];
         if (compile_stmt(c, s) < 0)
             return -1;
     }
+    bi = block_info_stack_item(&fi->blocks, bi_index);
+    if (!bi)
+        return fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: lost block info");
 
     const int close_from = get_close_upvals_operand(c, loc, bi->parent_num_regs);
     if (close_from < 0)
@@ -2701,6 +2732,9 @@ static int compile_block(struct fh_compiler *c, struct fh_src_loc loc,
             break;
     }
     free_var_regs(c, loc, bi->parent_num_regs);
+    // The block has ended: break/continue after it must not find it any
+    // more (get_cur_loop_block_info() walks this stack from the top).
+    block_info_stack_set_size(&fi->blocks, bi_index);
     return 0;
 }
 
