@@ -1,8 +1,10 @@
 # Prerequisites
 *.d
 
-# Tracks the last-used `make TARGETS=...` config (see Makefile)
+# Tracks the last-used `make TARGETS=...` config, and the compiler fh was
+# linked with (see Makefile)
 .last_targets
+.last_cc
 
 # Object files
 *.o

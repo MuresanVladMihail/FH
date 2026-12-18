@@ -107,8 +107,11 @@ build: fh
 	@echo "  ./fh tests/test.fh"
 	@echo
 
+# .last_cc names the compiler fh was linked with: run_tests.sh builds
+# tests/embed/run_pack with it, from the same objects.
 fh: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+	@echo '$(CC)' > .last_cc
 
 # An object depends on the headers its source includes too: the compiler
 # lists them in a .d file next to the object, read back below. Without it a

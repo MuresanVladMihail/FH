@@ -63,7 +63,8 @@ Key test categories:
   from C, as a host such as CLove calls them, and chunks compiled one after
   another into one program. `make test-embed` links it from the objects `fh`
   was built from (same `TARGETS`); `run_tests.sh` and `make test-suite` build
-  and run it last.
+  and run it last, `run_tests.sh` with the compiler `fh` was linked with
+  (`.last_cc`).
 - `tests/oom/` - out of memory at every allocation of the parser's and the
   compiler's, one at a time, over a program with every construct, as a file
   and through `fh -e`: each run must fail with "out of memory" and leak
