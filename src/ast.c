@@ -77,7 +77,8 @@ struct fh_p_global_var *fh_new_global_var(struct fh_ast *ast, struct fh_src_loc 
 
 struct fh_p_expr *fh_new_expr(struct fh_ast *ast, struct fh_src_loc loc, enum fh_expr_type type, size_t extra_size) {
     UNUSED(ast);
-    struct fh_p_expr *expr = malloc(sizeof(struct fh_p_expr) + extra_size);
+    // zeroed, so a node the parser abandons half-built frees cleanly
+    struct fh_p_expr *expr = calloc(1, sizeof(struct fh_p_expr) + extra_size);
     if (!expr)
         return NULL;
     expr->next = NULL;
@@ -88,7 +89,8 @@ struct fh_p_expr *fh_new_expr(struct fh_ast *ast, struct fh_src_loc loc, enum fh
 
 struct fh_p_stmt *fh_new_stmt(struct fh_ast *ast, struct fh_src_loc loc, enum fh_stmt_type type, size_t extra_size) {
     UNUSED(ast);
-    struct fh_p_stmt *stmt = malloc(sizeof(struct fh_p_stmt) + extra_size);
+    // zeroed, so a node the parser abandons half-built frees cleanly
+    struct fh_p_stmt *stmt = calloc(1, sizeof(struct fh_p_stmt) + extra_size);
     if (!stmt)
         return NULL;
     stmt->next = NULL;
@@ -195,6 +197,7 @@ void fh_free_expr_children(struct fh_p_expr *expr) {
                     fh_free_expr(expr->data.func.default_values[i]);
             }
             fh_free_block(expr->data.func.body);
+            free(expr->data.func.doc_string);
             return;
         case EXPR_POST_INC:
         case EXPR_POST_DEC:

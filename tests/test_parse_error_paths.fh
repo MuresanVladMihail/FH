@@ -1,0 +1,46 @@
+# Every syntax error path of the parser, run through eval().
+#
+# The program below uses every statement and expression form. Compiling each
+# prefix of it (cut at every character) hits nearly every error path the
+# parser has: a statement, expression, parameter list or block that is cut
+# off in the middle. pcall(eval, ...) turns each compile error into a value,
+# so one run goes through all of them. eval() also calls the function it
+# is given, so that is an empty one.
+#
+# What it guards is under the sanitizers: several error paths returned
+# without freeing what they had already built (`let` with no name leaked its
+# statement, which `fh -e 'let = 2;'` showed under LeakSanitizer; a function
+# with a bad parameter list leaked its default values; ...). CI runs this file
+# with leak detection on, so a new leak on any of these paths fails the run.
+
+let program = "
+fn noop() { }
+fn add(a, b = 2, c = [1, {\"k\": 3}]) : \"doc\" {
+    let x = a + b * -c[0] % 3 - (a << 1 | b & 2 ^ 3);
+    let y = !x && a || b;
+    let m = {\"a\": 1, \"b\": [2, 3]};
+    let s = \"t $" + "{x} u\";
+    if (x > 1) { x = 1; } elif (x == 0) { x = 2; } else { x = 3; }
+    while (x < 10) { x++; if (x == 5) { continue; } if (x == 8) { break; } }
+    repeat { x = x - 1; } until (x > 0);
+    for (let i = 0; i < 3; i = i + 1) { let k = i; m.f = fn() { return k; }; }
+    for (;;) { break; }
+    let o = m?.[\"b\"]?.[1];
+    let g = fn(q) { return q * 2; };
+    return g(x) + len(m) + o;
+}
+";
+
+fn main() {
+    let n = len(program);
+    let ok = 0;
+    let failed = 0;
+    for (let i = 0; i <= n; i++) {
+        let r = pcall(eval, string_substr(program, 0, i), "noop");
+        if (r.ok) { ok++; } else { failed++; }
+    }
+    # the whole program compiles; the cut ones mostly do not
+    assert(pcall(eval, program, "noop").ok);
+    assert(failed > n / 2);
+    print("ok\n");
+}

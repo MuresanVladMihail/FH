@@ -3162,6 +3162,7 @@ int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
                        f->loc.line, f->loc.col, f->func->data.func.doc_string);
             }
             free(f->func->data.func.doc_string);
+            f->func->data.func.doc_string = NULL; // fh_free_expr() frees it otherwise
         } else {
             closure->doc_string = NULL;
         }
