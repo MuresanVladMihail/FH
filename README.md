@@ -107,8 +107,8 @@ A `.fhpack` is a tar of `.fh` files; an `include` in one of them reads the
 file from the pack too, relative to the file that has it, as on disk. `-d`
 dumps the bytecode, `-o` prints the docstrings of the script's functions, `-v`
 prints the version, and `-h` lists the options. Options go before `-p`, as
-before a file name. In 1.0.rc6, `-e` and `-p` do
-not work, and an integer from `main()` exits with 0.
+before a file name. In 1.0.rc6, `-e` and `-p` do not work, and an integer from
+`main()` exits with 0.
 
 ### Test
 
@@ -301,14 +301,10 @@ captures are private state, each call makes an independent instance, and the
 methods need no `self`. Section 1.12 of [`docs/doc.mkd`](docs/doc.mkd) covers
 the pattern and how to give each object its own file.
 
-In the current source, two bugs break this pattern, with wrong values and no
-error. Closures made in one function with the same code but different captured
-variables, such as `fn() { return x; }` and `fn() { return y; }`, are compiled
-into one, so both read `x`. A closure made in a `for` loop body does not keep
-the variables declared in that body: it reads the next round's values, and
-after the loop, whatever has taken their place. The pull request
-[FH #29](https://github.com/MuresanVladMihail/FH/pull/29), not merged yet,
-fixes both.
+Each closure keeps its own captured variables, and every round of a loop has
+its own copy of the variables declared in its body, so a closure made there
+keeps that round's values. In 1.0.rc6 neither held, with no error;
+[FH #29](https://github.com/MuresanVladMihail/FH/pull/29) fixed both on `main`.
 
 ### Mandelbrot Set
 
