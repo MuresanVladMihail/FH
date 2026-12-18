@@ -64,6 +64,13 @@ Key test categories:
   another into one program. `make test-embed` links it from the objects `fh`
   was built from (same `TARGETS`); `run_tests.sh` and `make test-suite` build
   and run it last.
+- `tests/oom/` - out of memory at every allocation of the parser's and the
+  compiler's, one at a time, over a program with every construct, as a file
+  and through `fh -e`: each run must fail with "out of memory" and leak
+  nothing. `make test-oom` (Linux, GNU ld's `--wrap`; not with
+  `TARGETS=release`) after a sanitizer build; the CI sanitizer jobs run it.
+  A new allocation in the parser or the compiler is covered once the program
+  in `tests/oom/` reaches it.
 - `tests/dynamic_libraries/` - Dynamic library integration tests
 
 ## Architecture

@@ -86,6 +86,8 @@ jobs:
   # fails the run. It was off until a parser error path leaked in `fh -e` and
   # only CLove's CI noticed. debug_san with clang is what CLove's CI builds
   # its copy of FH with: ASan and UBSan, and so LeakSanitizer, on Linux.
+  # make test-oom then makes each allocation of the parser's and the
+  # compiler's fail in turn, which needs GNU ld: these jobs are where it runs.
   sanitizers:
     name: Tests under ${{ matrix.target }}
     needs: version
@@ -111,6 +113,9 @@ jobs:
 
       - name: Run tests (${{ matrix.target }})
         run: ./run_tests.sh
+
+      - name: Out of memory in the parser and the compiler (${{ matrix.target }})
+        run: make test-oom TARGETS=${{ matrix.target }} CC=${{ matrix.cc }}
 
   build-macos:
     name: Build MacOS

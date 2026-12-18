@@ -329,3 +329,6 @@ build/
 /tests/embed/run_pack.exe
 /tests/embed/run_pack.dSYM/
 /tests/embed/run_pack.fhpack
+
+# Built by `make test-oom`
+/tests/oom/fh_oom

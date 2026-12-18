@@ -1,0 +1,7 @@
+# Included by program.fh: a file in a file.
+
+let INCLUDED_SCALE = 3;
+
+fn scaled(x, by = INCLUDED_SCALE): "x times by" {
+    return x * by;
+}

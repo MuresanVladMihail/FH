@@ -6,6 +6,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
 
 #include "parser.h"
 #include "ast.h"
@@ -69,6 +70,8 @@ static void reset_parser(struct fh_parser *p) {
     }
 }
 
+/* An error at loc. Before the first file is open there is no place to give:
+ * its name was passed to "%s" as NULL. */
 void *fh_parse_error(struct fh_parser *p, struct fh_src_loc loc, char *fmt, ...) {
     char str[256];
     va_list ap;
@@ -76,8 +79,11 @@ void *fh_parse_error(struct fh_parser *p, struct fh_src_loc loc, char *fmt, ...)
     vsnprintf(str, sizeof(str), fmt, ap);
     va_end(ap);
 
-    fh_set_error(p->prog, "%s:%d:%d: %s",
-                 fh_get_ast_file_name(p->ast, loc.file_id), loc.line, loc.col, str);
+    const char *file = fh_get_ast_file_name(p->ast, loc.file_id);
+    if (file)
+        fh_set_error(p->prog, "%s:%d:%d: %s", file, loc.line, loc.col, str);
+    else
+        fh_set_error(p->prog, "%s", str);
     return NULL;
 }
 
@@ -1652,7 +1658,7 @@ static struct fh_p_named_func *parse_named_func(struct fh_parser *p) {
 
     struct fh_p_named_func *func = fh_new_named_func(p->ast, tok.loc);
     if (!func)
-        return NULL;
+        return fh_parse_error_oom(p, tok.loc);
     func->name = tok.data.symbol_id;
 
     // rest of function
@@ -1672,9 +1678,10 @@ static int new_input(struct fh_parser *p, struct fh_src_loc loc, struct fh_input
         fh_close_input(in);
         return -1;
     }
+    // It fails only out of memory.
     struct fh_tokenizer *t = fh_new_tokenizer(p->prog, in, p->ast, &p->tmp_buf, (uint16_t) file_id);
     if (!t) {
-        fh_parse_error(p, loc, "can't create tokenizer for '%s'", fh_get_input_filename(in));
+        fh_parse_error_oom(p, loc);
         fh_close_input(in);
         return -1;
     }
@@ -1701,7 +1708,12 @@ static int process_include(struct fh_parser *p) {
     }
 
     const char *filename = fh_get_token_string(p->ast, &tok);
+    errno = 0;
     struct fh_input *in = fh_open_input(p->tokenizer->in, filename);
+    if (!in && errno == ENOMEM) {
+        fh_parse_error_oom(p, tok.loc);
+        return -1;
+    }
     if (!in) {
         fh_parse_error(p, tok.loc, "can't open file '%s'", filename);
         return -1;

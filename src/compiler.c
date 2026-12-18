@@ -3166,14 +3166,16 @@ static int declare_global(struct fh_compiler *c, const struct fh_p_global_var *g
 }
 
 /* f's docstring, if it has one, onto its closure, as a string of the
- * program's; fh -o prints it too. */
-static void set_doc_string(struct fh_compiler *c, struct fh_p_named_func *f,
-                           struct fh_closure *closure, const char *name) {
+ * program's; fh -o prints it too. Out of memory, it was dropped. */
+static int set_doc_string(struct fh_compiler *c, struct fh_p_named_func *f,
+                          struct fh_closure *closure, const char *name) {
     char *doc = f->func->data.func.doc_string;
     closure->doc_string = NULL;
     if (!doc)
-        return;
+        return 0;
     closure->doc_string = fh_make_string(c->prog, true, doc);
+    if (!closure->doc_string)
+        return fh_compiler_error(c, f->loc, "out of memory");
     if (fh_dump_doc) {
         printf("documentation for function '%s' in %s:%d:%d: %s\n", name,
                fh_get_symbol_name(&c->prog->src_file_names, f->loc.file_id), f->loc.line,
@@ -3181,6 +3183,7 @@ static void set_doc_string(struct fh_compiler *c, struct fh_p_named_func *f,
     }
     free(doc);
     f->func->data.func.doc_string = NULL; // fh_free_expr() frees it otherwise
+    return 0;
 }
 
 /* A closure for f, among the program's functions, so that every function in
@@ -3202,7 +3205,8 @@ static int declare_func(struct fh_compiler *c, struct fh_p_named_func *f) {
     struct fh_closure *closure = fh_make_closure(c->prog, true, func_def);
     if (!closure)
         return fh_compiler_error(c, f->loc, "out of memory");
-    set_doc_string(c, f, closure, name);
+    if (set_doc_string(c, f, closure, name) < 0)
+        return -1;
 
     if (fh_add_global_func(c->prog, closure) < 0)
         return fh_compiler_error(c, f->loc, "out of memory");

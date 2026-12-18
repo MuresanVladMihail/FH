@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <limits.h>
+#include <errno.h>
 
 #include "fh.h"
 
@@ -118,7 +119,11 @@ struct fh_input *fh_open_input_file(const char *filename) {
 
     struct fh_input *in = fh_new_input(filename, f, &file_input_funcs);
     if (!in) {
+        // errno is ENOMEM, which tells an include out of memory from one
+        // that is not there; fclose() may set it.
+        const int error = errno;
         fclose(f);
+        errno = error;
         return NULL;
     }
     return in;
