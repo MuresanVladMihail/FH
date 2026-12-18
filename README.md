@@ -93,16 +93,25 @@ $ ./fh tests/mandelbrot.fh
 ```
 
 Arguments after the file name go to the script: `main(args)` gets them in an
-array that starts with the file name. `-d` dumps the bytecode, `-o` prints the
-docstrings of the script's functions, `-v` prints the version, and `-h` lists
-the options. Two of them, `-e STRING` and `-p PATH`, do not work in the
-current source or in 1.0.rc6.
-A host program runs a `.fhpack` with `fh_run_pack()`.
+array that starts with the file name. If `main()` returns a number, that is
+the exit status, as with C's `exit()`.
+
+```text
+$ ./fh -e 'print("hello\n");'                   # the string is the body of main()
+$ ./fh -p game.fhpack                           # run main.fh from a .fhpack
+$ ./fh -p game.fhpack tool.fh one two           # run tool.fh, with two arguments
+```
+
+A `.fhpack` is a tar of `.fh` files; an `include` in one of them reads the
+file from the pack too. `-d` dumps the bytecode, `-o` prints the docstrings of
+the script's functions, `-v` prints the version, and `-h` lists the options.
+Options go before `-p`, as before a file name. In 1.0.rc6, `-e` and `-p` do
+not work, and an integer from `main()` exits with 0.
 
 ### Test
 
 ```text
-$ ./run_tests.sh                               # every tests/test_*.fh, release build
+$ ./run_tests.sh                               # every tests/test_*.fh and test_*.sh
 $ ./run_tests                                  # the same programs under ASan and UBSan
 $ make test-gc                                 # the focused collector suite
 $ make TARGETS=gcdebug && ./run_tests.sh       # ASan plus a GC root verifier
@@ -159,8 +168,9 @@ does not want that builds with `-DFH_NO_NET` (`make NET=0`), or calls
   name, not `${a.b}` or `${f()}`) and optional chaining (`m?.["key"]`).
 - **Errors:** `error()` and `assert()` raise them, and `pcall()` catches
   them. An uncaught error prints a full traceback.
-- **Multiple files:** `include "file.fh"` splices another file in, and a host
-  runs a `.fhpack` archive (a tar of `.fh` files) with `fh_run_pack()`.
+- **Multiple files:** `include "file.fh"` splices another file in, and
+  `fh -p` (or a host, with `fh_run_pack()`) runs a `.fhpack` archive, a tar
+  of `.fh` files.
 
 The full reference is [`docs/doc.mkd`](docs/doc.mkd).
 
@@ -215,12 +225,14 @@ You can build and test `fh` using Docker (Alpine or Debian) without installing l
 
 FH provides detailed error messages with full stacktraces:
 
-- **Error location**: File, line, and column number where the error occurred.
-  An error raised by an operator, such as division by zero, can point at the
-  statement before it instead, or at line 0.
+- **Error location**: File, line, and column number where the error occurred:
+  the operator itself for an operator's error, such as a division by zero,
+  and the function's name for an error raised in a call.
 - **Call stack**: Complete traceback showing the call chain from entry point to error
 - **Function names**: Each frame shows which function was executing
-- **Call sites**: Line numbers show where each function was called from
+- **Call sites**: Line numbers show where each function was called from,
+  including through a C function that calls back into the script, such as
+  `sort()` with a comparator or `pcall()`
 
 For this `file.fh`:
 ```
@@ -238,7 +250,7 @@ fn main() { print(report([]) + "\n"); }
 
 FH prints:
 ```
-ERROR: file.fh:2:30: error: assert() failed: no numbers (cond=bool false)
+ERROR: file.fh:2:5: error: assert() failed: no numbers (cond=bool false)
 
 Traceback (most recent call last):
   File "file.fh", line 10, in main
@@ -410,14 +422,13 @@ Copyright (c) 2002-2016 Lee Salzman, 2017-2022 Vladyslav Hrytsenko and Dominik
 Madarász), [microtar](https://github.com/rxi/microtar) (`src/tar/`, MIT),
 [cJSON](https://github.com/DaveGamble/cJSON) (`src/cJSON.c`, MIT), rxi's map
 and vec (`src/map/`, `src/vec/`, MIT) and Solar Designer's bcrypt
-(`src/crypto/bcrypt.c`, public domain). ENet, microtar and cJSON have their
-notice in their directory or file. `map.h`, `map.c` and `vec.h` carry rxi's
-copyright line and refer to a LICENSE file that is not included. The Mersenne
-Twister in `src/crypto/` is taken from NumPy, and `src/crypto/md5.c` says it
-is derived from the RSA Data Security, Inc. MD5 Message-Digest Algorithm;
-neither names a licence. A program that ships FH has to include the notices of
-its MIT parts (cJSON, microtar, map and vec), and with networking also ENet's,
-`src/enet/LICENSE`.
+(`src/crypto/bcrypt.c`, public domain). ENet, microtar, map and vec have their
+notice in a `LICENSE` file in their directory, and cJSON at the top of
+`src/cJSON.c`. The Mersenne Twister in `src/crypto/` is taken from NumPy, and
+`src/crypto/md5.c` says it is derived from the RSA Data Security, Inc. MD5
+Message-Digest Algorithm; neither names a licence. A program that ships FH has
+to include the notices of its MIT parts (cJSON, microtar, map and vec), and
+with networking also ENet's, `src/enet/LICENSE`.
 
 ## Contributors
 
