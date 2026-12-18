@@ -1775,6 +1775,20 @@ static int get_func_inner_func_reg(struct func_info *fi, struct fh_func_def *fun
                 (def->n_upvals != func_def->n_upvals) ||
                 (def->code_size != func_def->code_size))
                 continue;
+            // Same code is not the same function if it reads different
+            // variables: `fn() { return x; }` and `fn() { return y; }` both
+            // compile to `getupval r0, u[0]; ret r0`, and only the upvalue
+            // list says which register u[0] is.
+            bool same_upvals = true;
+            for (int j = 0; j < def->n_upvals; j++) {
+                if (def->upvals[j].type != func_def->upvals[j].type ||
+                    def->upvals[j].num != func_def->upvals[j].num) {
+                    same_upvals = false;
+                    break;
+                }
+            }
+            if (!same_upvals)
+                continue;
             // Check for same op codes
             bool same_opcode = true;
             for (int j = 0; j < def->code_size; j++) {
