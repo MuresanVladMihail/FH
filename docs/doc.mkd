@@ -680,7 +680,7 @@ while (k != null) {
 | `string_find(s, needle)` | Returns the byte index of the first occurrence of `needle` in `s`, or `-1` if not found. |
 | `string_match(s, pattern)` | Matches `s` against a regex `pattern` (see `src/regex/re.c`); returns the match index, or `null` if no match. |
 | `string_reverse(s)` | Returns `s` reversed. |
-| `string_substr(s, start, len)` | Returns the `len`-byte substring of `s` starting at byte `start`. |
+| `string_substr(s, start, len)` | Returns the `len`-byte substring of `s` starting at byte `start`; a `len` past the end of `s` stops at the end. |
 | `string_char(x)` | A digit ⇄ character helper, **not general character indexing**: if `x` is a string, returns the integer value of its first character treated as an ASCII digit (`ord(x[0]) - ord('0')`); if `x` is an integer `0-9`, returns the 1-character string for that digit. |
 | `string_trim(s)` | Returns `s` with leading/trailing whitespace removed. |
 | `string_format(fmt, ...)` | Like `printf` but returns a string instead of printing. Specifiers: `%d`/`%u`/`%x` (integer), `%f`/`%g` (float), `%s`/`%c` (string), `%%`. |
