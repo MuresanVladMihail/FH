@@ -98,14 +98,16 @@ the exit status, as with C's `exit()`.
 
 ```text
 $ ./fh -e 'print("hello\n");'                   # the string is the body of main()
+$ (cd game && tar -cf ../game.fhpack .)         # pack the files in game/
 $ ./fh -p game.fhpack                           # run main.fh from a .fhpack
 $ ./fh -p game.fhpack tool.fh one two           # run tool.fh, with two arguments
 ```
 
 A `.fhpack` is a tar of `.fh` files; an `include` in one of them reads the
-file from the pack too. `-d` dumps the bytecode, `-o` prints the docstrings of
-the script's functions, `-v` prints the version, and `-h` lists the options.
-Options go before `-p`, as before a file name. In 1.0.rc6, `-e` and `-p` do
+file from the pack too, relative to the file that has it, as on disk. `-d`
+dumps the bytecode, `-o` prints the docstrings of the script's functions, `-v`
+prints the version, and `-h` lists the options. Options go before `-p`, as
+before a file name. In 1.0.rc6, `-e` and `-p` do
 not work, and an integer from `main()` exits with 0.
 
 ### Test

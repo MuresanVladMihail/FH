@@ -149,6 +149,35 @@ expect_error "-p running a file that fails" "fails.fh:3:14: error: division by z
 run "$fh" -p "$pack" missing.fh
 expect_error "-p with a file the pack does not have" "can't open 'missing.fh' from pack"
 
+# An include is relative to the file that has it, "../" included, as it is
+# on disk. game/../lib/greet.fh was looked for as it is, and never found.
+run "$fh" -p "$pack" game/start.fh one
+expect "-p with an include through .." 0 "hello from game/start.fh one"
+
+run "$fh" -p "$pack" ./game/../tool.fh
+expect "-p with ./ and .. in the main file's name" 7 "hello from ./game/../tool.fh"
+
+# `tar -cf game.fhpack .` stores every file as ./main.fh and so on. -p found
+# none of them unless the name was given with the ./ in front.
+dotted="$tmp/dotted.fhpack"
+run "$fh" "$dir/cli/make_pack.fh" "$dotted" ./
+expect "making a pack whose names start with ./" 0 ""
+
+run "$fh" -p "$dotted"
+expect "-p with ./ names" 0 "hello from main.fh"
+
+run "$fh" -p "$dotted" ./tool.fh two
+expect "-p with ./ names, naming one as stored" 7 "hello from ./tool.fh two"
+
+run "$fh" -p "$dotted" game/start.fh
+expect "-p with ./ names and an include through .." 0 "hello from game/start.fh"
+
+run "$fh" -p "$dotted" fails.fh
+expect_error "-p with ./ names, an error names the file" "fails.fh:3:14: error: division by zero"
+
+run "$fh" -p "$pack" ../main.fh
+expect_error "-p with a name above the pack" "can't open '../main.fh' from pack"
+
 run "$fh" -p "$tmp/missing.fhpack"
 expect_error "-p with no such pack" "can't open pack"
 

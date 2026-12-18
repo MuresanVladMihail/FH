@@ -1,9 +1,11 @@
 # Writes the .fhpack that tests/test_cli.sh runs with fh -p:
 #
-#   fh tests/cli/make_pack.fh OUT.fhpack
+#   fh tests/cli/make_pack.fh OUT.fhpack [PREFIX]
 #
 # A .fhpack is a tar of .fh files. This one is made with FH's own tar
 # functions, so the test needs no tar program, which Windows may not have.
+# PREFIX goes in front of every name: `tar -cf OUT.fhpack .` stores each file
+# as ./main.fh and so on, which PREFIX ./ copies.
 
 let files = [
     # The default main file. It includes a file from a subdirectory of the
@@ -33,6 +35,15 @@ let files = [
      "    return 7;\n" +
      "}\n"],
 
+    # A file in a subdirectory, which includes one from the directory beside
+    # its own: game/../lib/greet.fh is lib/greet.fh.
+    ["game/start.fh",
+     "include \"../lib/greet.fh\"\n" +
+     "\n" +
+     "fn main(args) {\n" +
+     "    greet(args);\n" +
+     "}\n"],
+
     # An error, which has to name the file in the pack it is in.
     ["fails.fh",
      "fn main() {\n" +
@@ -42,10 +53,14 @@ let files = [
 ];
 
 fn main(args) {
-    assert(len(args) == 2, "usage: fh tests/cli/make_pack.fh OUT.fhpack");
+    assert(len(args) == 2 || len(args) == 3, "usage: fh tests/cli/make_pack.fh OUT.fhpack [PREFIX]");
+    let prefix = "";
+    if (len(args) == 3) {
+        prefix = args[2];
+    }
     let tar = io_tar_open(args[1], "w");
     for (let i = 0; i < len(files); i++) {
-        let name = files[i][0];
+        let name = prefix + files[i][0];
         let text = files[i][1];
         assert(io_tar_write_header(tar, name, len(text)), "can't add " + name);
         assert(io_tar_write_data(tar, text), "can't write " + name);

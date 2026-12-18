@@ -345,11 +345,12 @@ current file at compile time. It takes no `;`: one after it is a syntax
 error. A relative path is taken from the directory of the file that has
 the `include`.
 
-A `.fhpack` is a tar of `.fh` files.
-`fh -p game.fhpack [MAIN_FILE [args...]]` runs `MAIN_FILE`, `main.fh` by
-default, from it, and an `include` in the pack reads from the pack; a host
-does the same with `fh_run_pack()`. `src/input.c` has the include and
-`.fhpack` machinery.
+A `.fhpack` is a tar of `.fh` files: `tar -cf ../game.fhpack .`, run in
+the directory that has them, makes one. `fh -p game.fhpack [MAIN_FILE
+[args...]]` runs `MAIN_FILE`, `main.fh` by default, from it, and an
+`include` in the pack reads from the pack, relative to the file that has
+it, `../` included; a host does the same with `fh_run_pack()`.
+`src/input.c` has the include and `.fhpack` machinery.
 
 `include` is textual: the file's tokens are spliced in where the directive
 appears, and every declaration lands in the same global namespace. There is
