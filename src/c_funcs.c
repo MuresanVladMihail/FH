@@ -505,12 +505,13 @@ static int fn_math_atan2(struct fh_program *prog, struct fh_value *ret, struct f
     if (check_n_args(prog, "math_atan2()", 2, n_args))
         return -1;
 
-    if (!fh_is_float(&args[0]) || !fh_is_float(&args[1])) {
-        return fh_set_error(prog, "math_atan2(): expected number, got %s and %s", fh_type_to_str(prog, args[0].type),
-                            fh_type_to_str(prog, args[1].type));
+    // integers too, like every other math_* function (math_atan2(1, 2))
+    if (!fh_is_number(&args[0]) || !fh_is_number(&args[1])) {
+        return fh_set_error(prog, "math_atan2(): expected number/integer, got %s and %s",
+                            fh_type_to_str(prog, args[0].type), fh_type_to_str(prog, args[1].type));
     }
 
-    *ret = fh_make_float(atan2(args[0].data.num, args[1].data.num));
+    *ret = fh_make_float(atan2(fh_get_number(&args[0]), fh_get_number(&args[1])));
 
     return 0;
 }
@@ -547,12 +548,13 @@ static int fn_math_fmod(struct fh_program *prog, struct fh_value *ret, struct fh
     if (check_n_args(prog, "math_fmod()", 2, n_args))
         return -1;
 
-    if (!fh_is_float(&args[0]) || !fh_is_float(&args[1])) {
-        return fh_set_error(prog, "math_fmod(): expected number, got %s and %s", fh_type_to_str(prog, args[0].type),
-                            fh_type_to_str(prog, args[1].type));
+    // integers too, like every other math_* function (math_fmod(1, 2))
+    if (!fh_is_number(&args[0]) || !fh_is_number(&args[1])) {
+        return fh_set_error(prog, "math_fmod(): expected number/integer, got %s and %s",
+                            fh_type_to_str(prog, args[0].type), fh_type_to_str(prog, args[1].type));
     }
 
-    *ret = fh_make_float(fmod(args[0].data.num, args[1].data.num));
+    *ret = fh_make_float(fmod(fh_get_number(&args[0]), fh_get_number(&args[1])));
     return 0;
 }
 

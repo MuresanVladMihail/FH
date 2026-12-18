@@ -1,0 +1,80 @@
+# Every math_* function that takes numbers takes integers too, and gives the
+# same result as for the equal float. math_atan2() and math_fmod() used to
+# refuse integers ("expected number, got integer and integer") while
+# math_sqrt(4) and the rest accepted them.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+fn one_arg() {
+    # each pair: the function, an integer argument in its domain
+    let cases = [
+        ["abs", math_abs, -3], ["acos", math_acos, 1], ["asin", math_asin, 0],
+        ["atan", math_atan, 1], ["ceil", math_ceil, 2], ["cos", math_cos, 2],
+        ["cosh", math_cosh, 1], ["deg", math_deg, 2], ["exp", math_exp, 2],
+        ["floor", math_floor, 2], ["log", math_log, 8], ["log10", math_log10, 100],
+        ["rad", math_rad, 180], ["sin", math_sin, 2], ["sinh", math_sinh, 1],
+        ["sqrt", math_sqrt, 9], ["tan", math_tan, 1], ["tanh", math_tanh, 1],
+    ];
+    for (let i = 0; i < len(cases); i++) {
+        let name = cases[i][0];
+        let f = cases[i][1];
+        let n = cases[i][2];
+        let r = pcall(f, n);
+        check(r.ok, true, "math_" + name + "(integer) runs");
+        check(r.value == f(n * 1.0), true, "math_" + name + "(integer) equals the float result");
+    }
+
+    # modf and frexp return two parts
+    let m = math_modf(5);
+    check(m[0] == math_modf(5.0)[0] && m[1] == math_modf(5.0)[1], true, "math_modf(integer)");
+    let fr = math_frexp(8);
+    check(fr[0] == math_frexp(8.0)[0] && fr[1] == math_frexp(8.0)[1], true, "math_frexp(integer)");
+}
+
+fn two_args() {
+    let cases = [
+        ["atan2", math_atan2, 1, 2], ["fmod", math_fmod, 7, 3],
+        ["max", math_max, 3, 8], ["min", math_min, 3, 8],
+        ["pow", math_pow, 2, 10], ["ldexp", math_ldexp, 3, 2],
+    ];
+    for (let i = 0; i < len(cases); i++) {
+        let name = cases[i][0];
+        let f = cases[i][1];
+        let a = cases[i][2];
+        let b = cases[i][3];
+        let r = pcall(f, a, b);
+        check(r.ok, true, "math_" + name + "(integer, integer) runs");
+        check(r.value == f(a * 1.0, b * 1.0), true, "math_" + name + "(integer, integer) equals the float result");
+    }
+
+    # mixed arguments, both ways round
+    check(math_atan2(1, 2.0), math_atan2(1.0, 2.0), "math_atan2(integer, float)");
+    check(math_atan2(1.0, 2), math_atan2(1.0, 2.0), "math_atan2(float, integer)");
+    check(math_fmod(7, 3.0), 1.0, "math_fmod(integer, float)");
+    check(math_fmod(7.5, 2), 1.5, "math_fmod(float, integer)");
+    check(math_fmod(-7, 3), -1.0, "math_fmod keeps the dividend's sign");
+    check(math_clamp(5, 1, 3), 3, "math_clamp(integers)");
+
+    # infinities still work where they did
+    check(math_atan2(math_huge(), 1), math_pi() / 2, "math_atan2(huge, 1)");
+}
+
+fn non_numbers_are_still_refused() {
+    check(pcall(math_atan2, "1", 2).ok, false, "math_atan2(string, integer)");
+    check(pcall(math_atan2, 1, null).ok, false, "math_atan2(integer, null)");
+    check(pcall(math_fmod, [1], 2).ok, false, "math_fmod(array, integer)");
+    check(pcall(math_fmod, 7, true).ok, false, "math_fmod(integer, bool)");
+    check(pcall(math_sqrt, "9").ok, false, "math_sqrt(string)");
+}
+
+fn main() {
+    one_arg();
+    two_args();
+    non_numbers_are_still_refused();
+    print("ok\n");
+}
