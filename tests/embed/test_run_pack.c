@@ -15,6 +15,10 @@
  *  - a chunk that failed to compile with a function declared twice left
  *    everything the compiler had made pinned, never to be collected, in a
  *    program the host goes on using;
+ *  - and left its functions and global variables declared: a function whose
+ *    code was never compiled could be called, and crashed the host, and the
+ *    corrected chunk could not be compiled again; and a std namespace that
+ *    one of them was named after was gone;
  *  - functions nested more than 512 deep left the compiler with dangling
  *    pointers.
  *
@@ -57,6 +61,9 @@
  * returns. */
 #define NESTED_FUNCS 520
 #define NESTED_VALUE 7
+
+/* math.sqrt(16) */
+#define SQRT_OF_16 4.0
 
 static const char *const pack_files[][2] = {
     {"config.fh", "fn window_title() {\n"
@@ -158,21 +165,49 @@ static void run_string_without_main(void) {
     fh_deinit(prog);
 }
 
+/* Compiles code into prog, as a chunk of its own. */
+static int compile_string(struct fh_program *prog, const char *code) {
+    struct fh_input *in = fh_open_input_string(code);
+    check(in != NULL, "fh_open_input_string()");
+    return in ? fh_compile_input(prog, in) : -1;
+}
+
 /* fh_compile() pins what it makes until the program can reach it, and puts
  * the pins back as they were when it is done. A function declared twice
- * returned before that. */
-static void failed_compile_unpins(void) {
+ * returned before that. And what the chunk declared before it failed stayed
+ * in the program: f, with no code, which fh_call_function() ran and crashed
+ * on, and x, which made the corrected chunk fail, "global variable 'x'
+ * already exists". */
+static void failed_compile_undeclares(void) {
     struct fh_program *prog = fh_new_program();
     check(prog != NULL, "fh_new_program()");
     if (!prog)
         return;
     const int pinned = fh_get_pin_state(prog);
-    struct fh_input *in = fh_open_input_string("fn f() { return [1, 2]; }\nfn f() {}\n");
-    check(in != NULL, "fh_open_input_string()");
-    if (in) {
-        check(fh_compile_input(prog, in) < 0, "a function declared twice does not compile");
-        check(fh_get_pin_state(prog) == pinned, "a chunk that fails to compile leaves no pins");
-    }
+    check(compile_string(prog, "let x = 1;\nfn f() { return [1, 2]; }\nfn f() {}\n") < 0,
+          "a function declared twice does not compile");
+    check(fh_get_pin_state(prog) == pinned, "a chunk that fails to compile leaves no pins");
+    check(!fh_function_exists(prog, "f"), "a chunk that fails to compile leaves no function");
+    check(fh_get_global_var(prog, "x") == NULL, "nor a global variable");
+
+    check(compile_string(prog, "fn a() { return zz; }\n") < 0, "an unknown variable");
+    check(!fh_function_exists(prog, "a"), "a function that fails to compile is not there");
+    check(compile_string(prog, "fn b() { return a(); }\n") < 0,
+          "and a function that calls it does not compile");
+
+    check(compile_string(prog, "let x = 1;\nfn f() { return [1, x]; }\n") == 0,
+          "the corrected chunk compiles");
+    struct fh_value ret = fh_new_null();
+    check(fh_call_function(prog, "f", NULL, 0, &ret) == 0, "and its function runs");
+
+    // A global named after a std namespace takes the name from it; and gave
+    // it back to nothing when its chunk failed.
+    check(compile_string(prog, "let math = 1;\nlet math = 2;\n") < 0, "math declared twice");
+    check(compile_string(prog, "fn m() { return math.sqrt(16); }\n") == 0,
+          "math is the namespace again");
+    check(fh_call_function(prog, "m", NULL, 0, &ret) == 0 && fh_is_float(&ret) &&
+              fh_get_float(&ret) == SQRT_OF_16,
+          "and math.sqrt() is in it");
     fh_deinit(prog);
 }
 
@@ -265,7 +300,7 @@ int main(int argc, char **argv) {
     run_string_without_main();
 
     fh_init();
-    failed_compile_unpins();
+    failed_compile_undeclares();
 
     fh_init();
     deeply_nested_funcs();

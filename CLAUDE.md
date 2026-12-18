@@ -56,9 +56,10 @@ Key test categories:
   behind, and a check catches one that reports an error and parses on.
   `tests/test_parse_error_paths.fh` compiles every prefix of one program.
 - `tests/embed/test_run_pack.c` - `fh_run_pack()` and `fh_run_string()` called
-  from C, as a host such as CLove calls them. `make test-embed` links it from
-  the objects `fh` was built from (same `TARGETS`); `run_tests.sh` and
-  `make test-suite` build and run it last.
+  from C, as a host such as CLove calls them, and chunks compiled one after
+  another into one program. `make test-embed` links it from the objects `fh`
+  was built from (same `TARGETS`); `run_tests.sh` and `make test-suite` build
+  and run it last.
 - `tests/dynamic_libraries/` - Dynamic library integration tests
 
 ## Architecture
@@ -178,6 +179,10 @@ key up in `methods`.
   read as "an argument conversion failed", and the value the call returned
   sits in a stack slot the collector no longer walks — hence the GC pause
   while the result map is assembled.
+- A host goes on using a program after an error, compiling chunk after chunk
+  into it (CLove: config.fh, then main.fh). So a chunk that fails to compile
+  takes back the functions and global variables it declared (`undeclare()`
+  in `fh_compile()`): left behind, they broke the chunks after it.
 - A C function that calls back into the script runs with a **C-call frame**
   (`closure == NULL`) on top. Anything deriving a register window from
   `frame->closure` has to handle that; `stack_top` is the bound that is right

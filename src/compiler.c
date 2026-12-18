@@ -3135,29 +3135,25 @@ err:
     return -1;
 }
 
-/* Declares every global before anything is compiled, so that a function
- * body and an initializer alike resolve the names as globals no matter
- * what order they appear in. The values arrive later, from <globals>. */
-static int declare_globals(struct fh_compiler *c) {
-    for (size_t i = 0; i < c->ast->global_vars_vector->length; i++) {
-        struct fh_p_global_var *gv = c->ast->global_vars_vector->data[i];
+/* Declares a global, as null, before anything is compiled, so that a
+ * function body and an initializer alike resolve the name as a global no
+ * matter what order they appear in. The value arrives later, from <globals>. */
+static int declare_global(struct fh_compiler *c, const struct fh_p_global_var *gv) {
+    const char *name = fh_get_ast_symbol(c->ast, gv->name);
+    if (!name)
+        return fh_compiler_error(c, gv->loc,
+                                 "INTERNAL COMPILER ERROR: can't find global variable name");
 
-        const char *name = fh_get_ast_symbol(c->ast, gv->name);
-        if (!name)
-            return fh_compiler_error(c, gv->loc,
-                                     "INTERNAL COMPILER ERROR: can't find global variable name");
+    // A script's own global may take over a std namespace name.
+    fh_claim_std_namespace(c->prog, name);
 
-        // A script's own global may take over a std namespace name.
-        fh_claim_std_namespace(c->prog, name);
+    // Check if already exists
+    if (fh_get_global_var(c->prog, name))
+        return fh_compiler_error(c, gv->loc, "global variable '%s' already exists", name);
 
-        // Check if already exists
-        if (fh_get_global_var(c->prog, name))
-            return fh_compiler_error(c, gv->loc, "global variable '%s' already exists", name);
-
-        struct fh_value init_val = fh_new_null();
-        if (fh_add_global_var(c->prog, name, &init_val) < 0)
-            return fh_compiler_error(c, gv->loc, "out of memory");
-    }
+    struct fh_value init_val = fh_new_null();
+    if (fh_add_global_var(c->prog, name, &init_val) < 0)
+        return fh_compiler_error(c, gv->loc, "out of memory");
     return 0;
 }
 
@@ -3248,6 +3244,36 @@ static int make_globals_init(struct fh_compiler *c) {
     return 0;
 }
 
+/* Declares the chunk's global variables and functions, and counts in
+ * *n_globals and *n_funcs those it did, until one fails. */
+static int declare_all(struct fh_compiler *c, int *n_globals, int *n_funcs) {
+    const vec_void_t *globals = c->ast->global_vars_vector;
+    const vec_void_t *funcs = c->ast->func_vector;
+    for (*n_globals = 0; *n_globals < globals->length; (*n_globals)++)
+        if (declare_global(c, globals->data[*n_globals]) < 0)
+            return -1;
+    for (*n_funcs = 0; *n_funcs < funcs->length; (*n_funcs)++)
+        if (declare_func(c, funcs->data[*n_funcs]) < 0)
+            return -1;
+    return 0;
+}
+
+/* Takes out of the program the chunk's first n_globals global variables and
+ * n_funcs functions, which fh_compile() declared before it failed. Left
+ * there, a function was called, its code never compiled, and the host
+ * crashed; and the corrected chunk could not be compiled again: "global
+ * variable 'x' already exists". */
+static void undeclare(struct fh_compiler *c, const int n_globals, const int n_funcs) {
+    for (int i = 0; i < n_globals; i++) {
+        const struct fh_p_global_var *gv = c->ast->global_vars_vector->data[i];
+        fh_remove_global_var(c->prog, fh_get_ast_symbol(c->ast, gv->name));
+    }
+    for (int i = 0; i < n_funcs; i++) {
+        const struct fh_p_named_func *f = c->ast->func_vector->data[i];
+        fh_remove_global_func(c->prog, fh_get_ast_symbol(c->ast, f->name));
+    }
+}
+
 int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
     reset_compiler(c);
     c->ast = ast;
@@ -3256,13 +3282,18 @@ int fh_compile(struct fh_compiler *c, struct fh_ast *ast) {
     // the pins go whatever happens. A function declared twice returned
     // before they went, and left all made so far pinned for good.
     const int pin_state = fh_get_pin_state(c->prog);
-    int ret = declare_globals(c);
-    for (size_t i = 0; ret == 0 && i < c->ast->func_vector->length; i++)
-        ret = declare_func(c, c->ast->func_vector->data[i]);
+    const unsigned claimed = c->prog->std_namespaces_claimed;
+    int n_globals = 0;
+    int n_funcs = 0;
+    int ret = declare_all(c, &n_globals, &n_funcs);
     if (ret == 0)
         ret = compile_funcs(c);
     if (ret == 0)
         ret = make_globals_init(c);
+    if (ret < 0) {
+        undeclare(c, n_globals, n_funcs);
+        fh_unclaim_std_namespaces(c->prog, claimed);
+    }
     fh_restore_pin_state(c->prog, pin_state);
     return ret;
 }
