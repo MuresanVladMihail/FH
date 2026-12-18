@@ -213,21 +213,22 @@ static struct block_info *new_block_info(struct func_info *fi) {
     return block_info_stack_top(&fi->blocks);
 }
 
-static struct block_info *get_cur_block_info(struct fh_compiler *c,
-                                             struct fh_src_loc loc, enum compiler_block_type type) {
+/*
+ * The body block of the innermost loop around the current statement, whatever
+ * kind of loop it is (while bodies are COMP_BLOCK_WHILE, for and repeat bodies
+ * COMP_BLOCK_FOR). NULL outside a loop.
+ */
+static struct block_info *get_cur_loop_block_info(struct fh_compiler *c, struct fh_src_loc loc) {
     struct func_info *fi = get_cur_func_info(c, loc);
     if (!fi)
         return NULL;
     for (int i = block_info_stack_size(&fi->blocks) - 1; i >= 0; i--) {
         struct block_info *bi = block_info_stack_item(&fi->blocks, i);
-        if (!bi) {
-            fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: no current block");
+        if (!bi)
             return NULL;
-        }
-        if (type == bi->type)
+        if (bi->type == COMP_BLOCK_WHILE || bi->type == COMP_BLOCK_FOR)
             return bi;
     }
-    //    fh_compiler_error(c, loc, "not inside loop");
     return NULL;
 }
 
@@ -709,21 +710,35 @@ static int get_top_var_reg(struct fh_compiler *c, struct fh_src_loc loc) {
     return -1;
 }
 
-static int get_num_open_upvals(struct fh_compiler *c, struct fh_src_loc loc, int first_var_reg) {
+/*
+ * The RA operand of a JMP that has to close the upvalues of the variables in
+ * registers >= first_var_reg: 0 when none of them is captured by an inner
+ * function, otherwise 1 + the lowest captured register. The VM closes every
+ * open upvalue at or above that register (see op_JMP).
+ *
+ * It is an address and not a count on purpose. Whether an upvalue is open
+ * depends on whether the closure was actually created at run time
+ * (`if (x) { f = fn() { return k; }; }`), which the compiler cannot know; a
+ * count would close some other, still live variable's upvalue in its place.
+ */
+static int get_close_upvals_operand(struct fh_compiler *c, struct fh_src_loc loc, int first_var_reg) {
     struct func_info *fi = get_cur_func_info(c, loc);
     if (!fi)
         return -1;
 
-    int num_open_upvals = 0;
-    for (int i = reg_stack_size(&fi->regs) - 1; i >= first_var_reg; i--) {
+    if (first_var_reg < 0)
+        first_var_reg = 0;
+    for (int i = first_var_reg; i < reg_stack_size(&fi->regs); i++) {
         const struct reg_info *ri = reg_stack_item(&fi->regs, i);
         if (ri->alloc && ri->used_by_inner_func) {
             if (ri->var == TMP_VARIABLE)
                 return fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: tmp reg used by inner function");
-            num_open_upvals++;
+            if (i + 1 > 0xff) // RA is 8 bits
+                return fh_compiler_error(c, loc, "too many registers used");
+            return i + 1;
         }
     }
-    return num_open_upvals;
+    return 0;
 }
 
 static int compile_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_id var) {
@@ -2503,6 +2518,11 @@ static int compile_for(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p
                 return -1;
     }
 
+    // `continue` lands here, on the first instruction of the step (the
+    // FORLOOP in the fused form). It must not be computed from the end of
+    // the loop: the step can be any number of instructions long.
+    const int step_addr = get_cur_pc(c, loc);
+
     // back edge: fused FORLOOP when the loop matches `v < limit; v++`,
     // otherwise generic increment + JMP back to the test
     const int fused = compile_for_fused_backedge(c, loc, stmt_for, body_start_addr);
@@ -2535,7 +2555,7 @@ static int compile_for(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p
         int continue_addr;
         if (int_stack_pop(&fi->continue_addrs, &continue_addr) < 0)
             return fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: can't pop continue address");
-        if (set_jmp_target(c, loc, continue_addr, addr_end - 2) < 0)
+        if (set_jmp_target(c, loc, continue_addr, step_addr) < 0)
             return -1;
     }
     return 0;
@@ -2545,17 +2565,17 @@ static int compile_break(struct fh_compiler *c, struct fh_src_loc loc) {
     struct func_info *fi = get_cur_func_info(c, loc);
     if (!fi)
         return -1;
-    struct block_info *bi = get_cur_block_info(c, loc, COMP_BLOCK_WHILE);
-    if (!bi) {
-        bi = get_cur_block_info(c, loc, COMP_BLOCK_FOR);
-        if (!bi)
-            return fh_compiler_error(c, loc, "break must be inside while or for");
-    }
-    int num_open_upvals = get_num_open_upvals(c, loc, bi->parent_num_regs);
+    // the innermost loop: its body's variables are the ones to close
+    struct block_info *bi = get_cur_loop_block_info(c, loc);
+    if (!bi)
+        return fh_compiler_error(c, loc, "break must be inside while or for");
+    const int close_from = get_close_upvals_operand(c, loc, bi->parent_num_regs);
+    if (close_from < 0)
+        return -1;
     int break_addr = get_cur_pc(c, loc);
     if (!int_stack_push(&fi->break_addrs, &break_addr))
         return fh_compiler_error(c, loc, "out of memory");
-    if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, num_open_upvals, 0)) < 0)
+    if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, close_from, 0)) < 0)
         return -1;
     return 0;
 }
@@ -2564,22 +2584,19 @@ static int compile_continue(struct fh_compiler *c, struct fh_src_loc loc) {
     struct func_info *fi = get_cur_func_info(c, loc);
     if (!fi)
         return -1;
-    /*
-     * This keyword will behave differently when
-     * it's inside a while compared to a for loop.
-     */
-    struct block_info *bi = get_cur_block_info(c, loc, COMP_BLOCK_WHILE);
-    if (!bi) {
-        bi = get_cur_block_info(c, loc, COMP_BLOCK_FOR);
-        if (!bi)
-            return fh_compiler_error(c, loc, "continue must be inside while or for");
-    }
-    int num_open_upvals = get_num_open_upvals(c, loc, bi->parent_num_regs);
+    // the innermost loop: its body's variables are the ones to close.
+    // Where the jump lands is decided by that loop (compile_while/for/repeat).
+    struct block_info *bi = get_cur_loop_block_info(c, loc);
+    if (!bi)
+        return fh_compiler_error(c, loc, "continue must be inside while or for");
+    const int close_from = get_close_upvals_operand(c, loc, bi->parent_num_regs);
+    if (close_from < 0)
+        return -1;
     int continue_addr = get_cur_pc(c, loc);
     if (!int_stack_push(&fi->continue_addrs, &continue_addr))
         return fh_compiler_error(c, loc, "out of memory");
 
-    if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, num_open_upvals, 0)) < 0)
+    if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, close_from, 0)) < 0)
         return -1;
     return 0;
 }
@@ -2655,19 +2672,28 @@ static int compile_block(struct fh_compiler *c, struct fh_src_loc loc,
             return -1;
     }
 
-    int num_open_upvals = get_num_open_upvals(c, loc, bi->parent_num_regs);
+    const int close_from = get_close_upvals_operand(c, loc, bi->parent_num_regs);
+    if (close_from < 0)
+        return -1;
     switch (bi->type) {
         case COMP_BLOCK_WHILE:
-            if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, num_open_upvals, bi->start_addr - get_cur_pc(c, loc) - 1)) < 0)
+            if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, close_from, bi->start_addr - get_cur_pc(c, loc) - 1)) < 0)
                 return -1;
             break;
-        case COMP_BLOCK_FOR:
         case COMP_BLOCK_FUNC:
+            // OPC_RET closes everything the frame still has open
             break;
 
+        case COMP_BLOCK_FOR:
+            // The body of a for or repeat loop. The loop itself emits the
+            // step/test and the back edge, but every round must still get
+            // its own copy of the variables declared in the body: close
+            // them here, as COMP_BLOCK_WHILE does in its back edge, or a
+            // closure made in this round keeps pointing at a register that
+            // the next round (or the code after the loop) overwrites.
         case COMP_BLOCK_PLAIN:
-            if (num_open_upvals > 0) {
-                if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, num_open_upvals, 0)) < 0)
+            if (close_from > 0) {
+                if (add_instr(c, loc, MAKE_INSTR_AS(OPC_JMP, close_from, 0)) < 0)
                     return -1;
             }
             break;
