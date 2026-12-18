@@ -6,10 +6,13 @@
 #include "fh_internal.h"
 #include "value.h"
 
+/* The location of the instruction at addr. The compiler records one entry per
+ * instruction, each a change from the one before (add_instr()), so that is
+ * where decoding addr + 1 entries ends; decoding addr of them ends at the
+ * instruction before, which is where errors used to be reported. */
 struct fh_src_loc fh_get_addr_src_loc(struct fh_func_def *func_def, int addr) {
     struct fh_src_loc loc = fh_make_src_loc(0, 0, 0);
-    //printf("decoding src_loc for address %d\n", addr);
-    fh_decode_src_loc(func_def->code_src_loc, func_def->code_src_loc_size, &loc, addr);
+    fh_decode_src_loc(func_def->code_src_loc, func_def->code_src_loc_size, &loc, addr + 1);
     return loc;
 }
 

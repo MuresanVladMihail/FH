@@ -94,8 +94,12 @@ let = 2;'
 expect_error "-e with a syntax error on line 2" "(string):2:5: expected variable name"
 
 run "$fh" -e 'print("before\n"); error("boom");'
-expect_error "-e with an error at run time" "error: boom"
+expect_error "-e with an error at run time" "(string):1:20: error: boom"
 expect_error "-e runs the code up to the error" "before"
+
+run "$fh" -e 'let a = 1; let b = 0;
+print(a % b);'
+expect_error "-e with an operator error on line 2" "(string):2:9: error: division by zero"
 
 run "$fh" -e
 expect_error "-e without its argument" "option '-e' requires an argument"
@@ -138,8 +142,7 @@ run "$fh" -d -p "$pack"
 expect_text "-p after another option" 0 "hello from main.fh"
 
 run "$fh" -p "$pack" fails.fh
-expect_error "-p running a file that fails" "fails.fh:"
-expect_error "-p running a file that fails, the message" "error: division by zero"
+expect_error "-p running a file that fails" "fails.fh:3:14: error: division by zero"
 
 run "$fh" -p "$pack" missing.fh
 expect_error "-p with a file the pack does not have" "can't open 'missing.fh' from pack"

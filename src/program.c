@@ -164,89 +164,85 @@ void fh_free_program(struct fh_program *prog) {
     free(prog);
 }
 
+/* Where the frame at `index` is: for the top frame, where the error was
+ * raised; for one below it, the call to the frame above. */
+static struct fh_src_loc traceback_loc(struct fh_program *prog, int index, int count) {
+    const struct fh_vm_call_frame *frame = call_frame_stack_item(&prog->vm.call_stack, index);
+    struct fh_func_def *func_def = frame->closure->func_def;
+
+    if (index == count - 1) {
+        if (prog->vm.last_error_addr >= 0)
+            return prog->vm.last_error_loc;
+        // vm.pc is past the instruction that was running
+        return fh_get_addr_src_loc(func_def, (int)(prog->vm.pc - 1 - func_def->code));
+    }
+
+    const struct fh_vm_call_frame *next = call_frame_stack_item(&prog->vm.call_stack, index + 1);
+    if (next && next->ret_addr && next->closure) {
+        // ret_addr is the instruction after the call
+        const int call_addr = (int)(next->ret_addr - 1 - func_def->code);
+        if (call_addr >= 0)
+            return fh_get_addr_src_loc(func_def, call_addr);
+    }
+    return func_def->code_creation_loc;
+}
+
+/* The traceback line of the frame at `index`, as snprintf() writes it. */
+static int traceback_line(struct fh_program *prog, char *buf, size_t size, int index, int count) {
+    const struct fh_vm_call_frame *frame = call_frame_stack_item(&prog->vm.call_stack, index);
+    if (!frame)
+        return 0;
+    if (!frame->closure)
+        return snprintf(buf, size, "  <C function>\n");
+
+    const struct fh_func_def *func_def = frame->closure->func_def;
+    const char *func_name = func_def->name ? GET_OBJ_STRING_DATA(func_def->name) : "?";
+    const struct fh_src_loc loc = traceback_loc(prog, index, count);
+    return snprintf(buf, size, "  File \"%s\", line %d, in %s\n",
+                    fh_get_symbol_name(&prog->src_file_names, loc.file_id), loc.line, func_name);
+}
+
+/* Adds what snprintf() returned to *len, which stays inside a buffer of size
+ * bytes even when snprintf() had to cut its output short. */
+static void add_printed(size_t *len, int printed, size_t size) {
+    if (printed > 0)
+        *len += (size_t)printed;
+    if (*len >= size)
+        *len = size - 1;
+}
+
+/* The error and its traceback are put together in a buffer this big, then cut
+ * to fit last_error_msg. */
+#define ERROR_TEXT_SIZE 2048
+
 const char *fh_get_error(struct fh_program *prog) {
-    char tmp[2048];  // Larger buffer for stacktrace
-    int offset = 0;
+    char tmp[ERROR_TEXT_SIZE];
+    size_t len = 0;
 
-    // First, print the error message with location
-    if (prog->vm.last_error_addr >= 0) {
-        struct fh_src_loc *loc = &prog->vm.last_error_loc;
-        offset += snprintf(tmp + offset, sizeof(tmp) - offset,
-                          "%s:%d:%d: error: %s\n",
-                          fh_get_symbol_name(&prog->src_file_names, loc->file_id),
-                          loc->line, loc->col, prog->last_error_msg);
-    } else {
-        offset += snprintf(tmp + offset, sizeof(tmp) - offset,
-                          "error: %s\n", prog->last_error_msg);
-    }
+    // First, the error message with its location
+    const struct fh_src_loc *loc = &prog->vm.last_error_loc;
+    if (prog->vm.last_error_addr >= 0)
+        add_printed(&len,
+                    snprintf(tmp, sizeof(tmp), "%s:%d:%d: error: %s\n",
+                             fh_get_symbol_name(&prog->src_file_names, loc->file_id), loc->line,
+                             loc->col, prog->last_error_msg),
+                    sizeof(tmp));
+    else
+        add_printed(&len, snprintf(tmp, sizeof(tmp), "error: %s\n", prog->last_error_msg),
+                    sizeof(tmp));
 
-    // Then print the stacktrace
-    int frame_count = call_frame_stack_size(&prog->vm.call_stack);
-    if (frame_count > 0) {
-        offset += snprintf(tmp + offset, sizeof(tmp) - offset,
-                          "\nTraceback (most recent call last):\n");
+    // Then the stacktrace, oldest frame first
+    const int count = call_frame_stack_size(&prog->vm.call_stack);
+    if (count > 0)
+        add_printed(
+            &len, snprintf(tmp + len, sizeof(tmp) - len, "\nTraceback (most recent call last):\n"),
+            sizeof(tmp));
+    for (int i = 0; i < count && len + 1 < sizeof(tmp); i++)
+        add_printed(&len, traceback_line(prog, tmp + len, sizeof(tmp) - len, i, count),
+                    sizeof(tmp));
 
-        // Print frames from bottom to top (oldest to newest)
-        for (int frame_index = 0; frame_index < frame_count; frame_index++) {
-            struct fh_vm_call_frame *frame = call_frame_stack_item(&prog->vm.call_stack, frame_index);
-            if (!frame) continue;
-
-            if (frame->closure) {
-                struct fh_func_def *func_def = frame->closure->func_def;
-                const char *func_name = "?";
-                if (func_def->name) {
-                    func_name = GET_OBJ_STRING_DATA(func_def->name);
-                }
-
-                // Determine location to show:
-                // - For the topmost frame: show where the error occurred
-                // - For other frames: show where the NEXT frame was called from
-                struct fh_src_loc show_loc;
-
-                if (frame_index == frame_count - 1) {
-                    // Last frame (where error occurred) - show error location
-                    if (prog->vm.last_error_addr >= 0) {
-                        show_loc = prog->vm.last_error_loc;
-                    } else {
-                        int32_t addr = prog->vm.pc - func_def->code;
-                        show_loc = fh_get_addr_src_loc(func_def, addr);
-                    }
-                } else {
-                    // Not the last frame - show where we called the next function
-                    struct fh_vm_call_frame *next_frame = call_frame_stack_item(&prog->vm.call_stack, frame_index + 1);
-                    if (next_frame && next_frame->ret_addr && next_frame->closure) {
-                        // ret_addr points to instruction AFTER call, subtract 1 to get call instruction
-                        int32_t call_addr = (next_frame->ret_addr - 1) - func_def->code;
-                        if (call_addr >= 0) {
-                            show_loc = fh_get_addr_src_loc(func_def, call_addr);
-                        } else {
-                            show_loc = func_def->code_creation_loc;
-                        }
-                    } else {
-                        // No ret_addr or next frame info - use function definition
-                        show_loc = func_def->code_creation_loc;
-                    }
-                }
-
-                offset += snprintf(tmp + offset, sizeof(tmp) - offset,
-                                  "  File \"%s\", line %d, in %s\n",
-                                  fh_get_symbol_name(&prog->src_file_names, show_loc.file_id),
-                                  show_loc.line,
-                                  func_name);
-            } else {
-                // C function call frame
-                offset += snprintf(tmp + offset, sizeof(tmp) - offset,
-                                  "  <C function>\n");
-            }
-
-            if (offset >= sizeof(tmp) - 100) break;  // Prevent overflow
-        }
-    }
-
-    // Copy to prog->last_error_msg
-    size_t copy_size = (offset < sizeof(prog->last_error_msg) - 1)
-                      ? offset
-                      : sizeof(prog->last_error_msg) - 1;
+    const size_t copy_size =
+        (len < sizeof(prog->last_error_msg) - 1) ? len : sizeof(prog->last_error_msg) - 1;
     memcpy(prog->last_error_msg, tmp, copy_size);
     prog->last_error_msg[copy_size] = '\0';
     return prog->last_error_msg;
