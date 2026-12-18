@@ -165,7 +165,8 @@ void fh_free_program(struct fh_program *prog) {
 }
 
 /* Where the frame at `index` is: for the top frame, where the error was
- * raised; for one below it, the call to the frame above. */
+ * raised; for one below it, the call to the frame above, which can be a C
+ * function's (pcall(), or sort() calling a comparator). */
 static struct fh_src_loc traceback_loc(struct fh_program *prog, int index, int count) {
     const struct fh_vm_call_frame *frame = call_frame_stack_item(&prog->vm.call_stack, index);
     struct fh_func_def *func_def = frame->closure->func_def;
@@ -178,7 +179,7 @@ static struct fh_src_loc traceback_loc(struct fh_program *prog, int index, int c
     }
 
     const struct fh_vm_call_frame *next = call_frame_stack_item(&prog->vm.call_stack, index + 1);
-    if (next && next->ret_addr && next->closure) {
+    if (next && next->ret_addr) {
         // ret_addr is the instruction after the call
         const int call_addr = (int)(next->ret_addr - 1 - func_def->code);
         if (call_addr >= 0)

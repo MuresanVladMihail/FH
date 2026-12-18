@@ -84,6 +84,20 @@ fn failing_assert(n) {
     assert(n > 10, "too small");
 }
 
+fn by_ratio(a, b) {
+    return a / b < 1;
+}
+
+fn sort_by_ratio(arr) {
+    sort(arr, by_ratio);
+    return arr;
+}
+
+fn through_pcall() {
+    let inner = pcall(divide, 1, 0);
+    return inner.traceback;
+}
+
 fn check(name, r, line, col, message) {
     assert(r.ok == false, name + ": no error");
     assert(r.error == message, name + ": error is " + r.error);
@@ -126,6 +140,20 @@ fn main() {
     let c = pcall(caller, 1);
     check("called over three lines", c, 18, 14, "division by zero");
     assert(string_find(c.traceback, "line 77, in caller") > 0, "traceback: " + c.traceback);
+
+    # An error in script that a C function called back into is reported
+    # there, and the traceback goes through the C function to it. It was
+    # reported at the call to sort(), and the comparator's frame was lost.
+    let s = pcall(sort_by_ratio, [0, 0]);
+    check("in a comparator called by sort()", s, 88, 14, "division by zero");
+    assert(string_find(s.traceback, "line 92, in sort_by_ratio\n  <C function>\n") > 0,
+           "traceback: " + s.traceback);
+    assert(string_find(s.traceback, "line 88, in by_ratio") > 0, "traceback: " + s.traceback);
+
+    # A frame that called a C function is at that call. It was at the line
+    # its function starts on.
+    let t = through_pcall();
+    assert(string_find(t, "line 97, in through_pcall\n  <C function>\n") > 0, "traceback: " + t);
 
     print("ok\n");
 }
