@@ -143,6 +143,101 @@ bad "1:4: expected '('" 'fn f() {}'
 good "7" 'let f = fn(): "seven" { return 7; }; print(f());'
 good "8" 'let f = fn: "no parentheses" { return 8; }; print(f());'
 
+# --- repeat, if, while, for, blocks and return ---
+
+# repeat's test was left unset when its body failed, and freeing the
+# statement freed whatever malloc() had left there; a missing until or '('
+# left the statement and its body behind.
+bad "1:12: expected variable name" 'repeat let = 1;'
+bad "1:8: invalid character: '@'" 'repeat @'
+bad "1:11: invalid character: '@'" 'repeat {} @'
+bad "1:12: expected 'until'" 'repeat { } x'
+bad "1:18: expected '('" 'repeat { } until x;'
+bad "1:18: invalid character: '@'" 'repeat {} until (@'
+bad "1:21: unexpected ';'" 'repeat {} until (true'
+
+
+bad "1:11: unexpected '<end-of-file>'" 'if (true) {'
+bad "1:22: unexpected '<end-of-file>'" 'if (true) { print(1); '
+bad "1:10: unexpected '{'" 'if (true {}'
+bad "1:4: expected '('" 'if true {}'
+bad "1:5: invalid character: '@'" 'if (@'
+bad "1:14: invalid character: '@'" 'if (true) {} @'
+bad "1:19: expected '('" 'if (true) {} elif {}'
+bad "1:32: expected variable name" 'if (true) {} elif (true) { let = 1; }'
+bad "1:25: expected variable name" 'if (true) {} else { let = 1; }'
+bad "1:21: invalid character: '@'" 'if (true) {} else { @'
+# 33 elifs, one per line: the 33rd is on line 34.
+elifs=""
+i=0
+while [ "$i" -le 32 ]; do
+    elifs="$elifs
+elif (false) {}"
+    i=$((i + 1))
+done
+bad "34:1: Cannot parse more than 32 elifs statements" "if (false) {}$elifs"
+bad "1:7: expected '('" 'while true {}'
+bad "1:11: unexpected ';'" 'while (true'
+bad "1:18: expected variable name" 'while (true) let = 1;'
+bad "1:14: invalid character: '@'" 'while (true) @'
+bad "1:23: unexpected '{'" 'for (let i = 0; i < 3 {}'
+bad "1:7: unexpected ';'" 'for (;;'
+bad "1:10: unexpected ';'" 'for (;; {}'
+bad "1:10: expected variable name" 'for (let = 1;;) {}'
+bad "1:17: invalid character: '@'" 'for (let i = 0; @'
+bad "1:31: expected variable name" 'for (let i = 0; i < 3;) { let = 1; }'
+bad "1:7: expected variable name" '{ let = 1; }'
+bad "1:12: unexpected '<end-of-file>'" '{ let a = 1;'
+bad "1:3: invalid character: '@'" '{ @'
+bad "1:10: expected '(' or operator" 'return 1 2;'
+bad "1:8: invalid character: '@'" 'return @'
+bad "1:7: invalid character: '@'" 'break @'
+bad "1:10: invalid character: '@'" 'continue @'
+
+# --- expressions ---
+
+bad "1:7: missing ',)'" 'print(1'
+bad "1:9: expected '(' or operator" 'print(1 2);'
+bad "1:9: unexpected ')'" 'print(1,);'
+bad "1:10: invalid character: '@'" 'print(1, @'
+bad "1:14: missing ',]'" 'let a = [1, 2;'
+bad "1:12: expected '(' or operator" 'let a = [1 2];'
+bad "1:10: missing ',]'" 'let a = [let];'
+bad "1:13: invalid character: '@'" 'let a = [1, @'
+bad "1:17: unexpected '}'" 'let m = {1: 2, 3};'
+bad "1:12: expected '(' or operator" 'let m = {1 2};'
+bad "1:13: missing ',}'" 'let m = {1: 2'
+bad "1:13: unexpected '}'" 'let m = {1: };'
+bad "1:13: invalid character: '@'" 'let m = {1: @'
+bad '1:9: unterminated ${...} in string interpolation' 'let s = "${";'
+bad '1:9: unterminated ${...} in string interpolation' 'let s = "a${x";'
+bad '1:9: empty expression in ${...}' 'let s = "${}";'
+bad '1:20: empty expression in ${...}' 'let x = 1; let s = "${x}${ }";'
+bad "1:11: bad escape sequence" 'let s = "\q";'
+bad "1:9: unterminated string" 'let s = "unterminated'
+bad "1:1: invalid character: '@'" '@'
+bad "1:2: expected name" 'a.'
+bad "1:15: expected name" 'let a = {}; a.;'
+bad "1:15: invalid character: '@'" 'let a = {}; a.@'
+bad "1:1: unexpected '.'" '.a'
+bad "1:15: expected a method name after ':'" 'let a = {}; a:;'
+bad "1:16: expected '(' -- ':' is only for calling a method, use '.' to read a field" 'let a = {}; a:b;'
+bad "1:17: missing ',)'" 'let a = {}; a:b(;'
+bad "1:16: expected '[' after '?.'" 'let a = {}; a?.b;'
+bad "1:18: unexpected ';'" 'let a = {}; a?.[1;'
+bad "1:17: unexpected ';'" 'let a = [1]; a[1;'
+bad "1:2: postfix ++ expects a modifiable l-value" '1++;'
+bad "1:16: postfix ++ expects a modifiable l-value" 'let x = 1; x++ ++;'
+bad "1:1: syntax error" '-'
+bad "1:3: syntax error" '1 +'
+bad "1:15: unexpected ';'" 'let a = (1 + 2;'
+bad "1:9: unexpected ')'" 'let a = );'
+bad "1:12: unexpected '*'" 'let a = 1 +* 2;'
+bad "1:11: expected '(' or operator" 'let a = 1 2;'
+bad "1:11: unexpected 'let'" 'let x = 1 let y = 2;'
+bad "1:11: expected '(' or operator" 'let a = 1 fn() {};'
+bad "1:1: unexpected 'include'" 'include "x.fh";'
+
 # --- a file: functions, global variables and includes ---
 
 # The global used to be left behind when the tokenizer failed after 'let'.
