@@ -132,6 +132,15 @@ fn test_skips_what_it_cannot_read() {
     p:reset(); w:write(p, [thing(1)], 7, r:tick());
     assert(r:read(p, items).tick == 7 && r:tick() == 7);
 
+    # After one it could not use, it asks for everything again, although it
+    # still has the older one.
+    let other = net_history_new(schema);
+    p:reset(); other:write(p, [thing(1)], 20, 0);
+    p:reset(); other:write(p, [thing(1)], 21, 20);
+    assert(r:read(p, items) == null && r:tick() == 0 && items[1] != null);
+    p:reset(); w:write(p, [thing(1), thing(2)], 22, r:tick());
+    assert(r:read(p, items).tick == 22 && r:tick() == 22 && items[2] != null);
+
     # the same one again is out of date
     p:reset(); w2:write(p, [thing(2)], 8, 6);
     let again = net_packet_new(); 

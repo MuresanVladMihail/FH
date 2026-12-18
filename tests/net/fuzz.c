@@ -150,6 +150,12 @@ static void fuzz_history(void) {
             continue;
         CHECK(fh_net_packet_set(q, buffer, size));
         const bool ok = fh_net_history_read(r, q);
+        if (ok) {
+            /* whatever it was made of: one row per id, in order */
+            seen = fh_net_history_newest(r);
+            for (uint32_t i = 1; i < seen->count; i++)
+                CHECK(seen->rows[i * n_fields] > seen->rows[(i - 1) * n_fields]);
+        }
         if (hurt) {
             damaged = true;
         } else {
@@ -165,6 +171,60 @@ static void fuzz_history(void) {
     fh_net_history_free(r);
     fh_net_packet_free(p);
     fh_net_packet_free(q);
+    fh_net_schema_unref(schema);
+}
+
+/* Two things no writer of ours sends, written by hand. */
+static void test_crafted_snapshots(void) {
+    struct fh_net_schema *schema = fh_net_schema_new();
+    CHECK(schema);
+    schema->n_fields = 2;
+    schema->fields[0].bits = 8;
+    schema->fields[1].bits = 8;
+    schema->fields[0].steps = schema->fields[1].steps = 1;
+    struct fh_net_history *w = fh_net_history_new(schema), *r = fh_net_history_new(schema);
+    struct fh_net_packet *p = fh_net_packet_new();
+    const uint32_t rows[4] = { 3, 30, 9, 90 };
+    CHECK(w && r && p);
+
+    /* The reader remembers FH_NET_HISTORY_LEN snapshots: ticks 1 to that. */
+    for (uint32_t tick = 1; tick <= FH_NET_HISTORY_LEN; tick++) {
+        fh_net_packet_reset(p);
+        CHECK(fh_net_history_write(w, p, rows, 2, tick, tick - 1, NULL, 0) == FH_NET_WRITE_OK);
+        CHECK(fh_net_history_read(r, p));
+    }
+
+    /* 1. Based on the oldest of them, which is the one the new snapshot would
+     *    be stored over, and written as if that one had no rows: nothing about
+     *    old rows, and no new ones. Taken at its word it would empty the world. */
+    const uint32_t tick = FH_NET_HISTORY_LEN + 1;
+    fh_net_packet_reset(p);
+    CHECK(fh_net_packet_write(p, 5, 5) && fh_net_packet_write(p, 32 + 2 + 8 + 16, 6));
+    CHECK(fh_net_packet_write(p, tick, 32) && fh_net_packet_write(p, 1, 2) && fh_net_packet_write(p, tick - 1, 8));
+    CHECK(fh_net_packet_write(p, 0, 16));
+    CHECK(!fh_net_history_read(r, p) && !p->bad && p->pos == p->n_bits);
+    CHECK(fh_net_history_newest(r)->tick == FH_NET_HISTORY_LEN);
+
+    /* 2. Complete, with the id 5 twice. */
+    fh_net_packet_reset(p);
+    CHECK(fh_net_packet_write(p, 6, 5) && fh_net_packet_write(p, 32 + 2 + 16 + 32, 7));
+    CHECK(fh_net_packet_write(p, tick, 32) && fh_net_packet_write(p, 0, 2) && fh_net_packet_write(p, 2, 16));
+    CHECK(fh_net_packet_write(p, 5, 8) && fh_net_packet_write(p, 1, 8));
+    CHECK(fh_net_packet_write(p, 5, 8) && fh_net_packet_write(p, 2, 8));
+    CHECK(!fh_net_history_read(r, p) && !p->bad);
+
+    /* ... and the same with 5 and 6 is fine, so the two above failed for the
+     * reason they were made for. */
+    fh_net_packet_reset(p);
+    CHECK(fh_net_packet_write(p, 6, 5) && fh_net_packet_write(p, 32 + 2 + 16 + 32, 7));
+    CHECK(fh_net_packet_write(p, tick, 32) && fh_net_packet_write(p, 0, 2) && fh_net_packet_write(p, 2, 16));
+    CHECK(fh_net_packet_write(p, 5, 8) && fh_net_packet_write(p, 1, 8));
+    CHECK(fh_net_packet_write(p, 6, 8) && fh_net_packet_write(p, 2, 8));
+    CHECK(fh_net_history_read(r, p) && fh_net_history_newest(r)->count == 2);
+
+    fh_net_history_free(w);
+    fh_net_history_free(r);
+    fh_net_packet_free(p);
     fh_net_schema_unref(schema);
 }
 
@@ -402,6 +462,8 @@ int main(int argc, char **argv) {
         seed = 1;
     printf("seed %u, %g seconds\n", (unsigned) seed, seconds);
     fflush(stdout);
+
+    test_crafted_snapshots();
 
     const bool sockets = fh_net_is_supported();
     struct table table;
