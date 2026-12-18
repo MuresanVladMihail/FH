@@ -1626,9 +1626,14 @@ op_CALL: {
     }
 
 op_JMP: {
-        while (ra_i-- > 0) {
-            if (!vm->open_upvals) break;
-            close_upval(vm);
+        // RA != 0: leaving a scope whose variables start at register RA-1.
+        // Close every upvalue still open at or above it (open_upvals is
+        // ordered highest address first); the ones never opened because
+        // their closure was not created this time are simply not there.
+        if (ra_i) {
+            const struct fh_value *close_from = reg_base + (ra_i - 1);
+            while (vm->open_upvals && vm->open_upvals->val >= close_from)
+                close_upval(vm);
         }
 
         pc += rs;

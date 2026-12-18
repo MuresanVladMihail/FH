@@ -47,9 +47,9 @@ static void dump_instr_ret(uint32_t instr) {
 }
 
 static void dump_instr_jmp(uint32_t instr, int32_t addr) {
-    int n_close = GET_INSTR_RA(instr);
-    if (n_close)
-        printf("<%d> %d\n", n_close, addr + 1 + GET_INSTR_RS(instr));
+    int close_from = GET_INSTR_RA(instr);
+    if (close_from) // closes the upvalues of r<close_from - 1> and above
+        printf("<close r%d> %d\n", close_from - 1, addr + 1 + GET_INSTR_RS(instr));
     else
         printf("%d\n", addr + 1 + GET_INSTR_RS(instr));
 }

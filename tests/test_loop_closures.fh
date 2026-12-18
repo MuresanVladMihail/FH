@@ -1,0 +1,388 @@
+# Closures made inside loops, and `continue` in for loops.
+#
+# Every round of a loop gets its own copy of the variables declared in the
+# loop body, so a closure made in one round keeps the values of that round.
+# The loop variable of a `for` is declared once, before the first round, so
+# every closure that captures it sees the same variable (its last value).
+#
+# Regressions pinned here:
+#  - the body of a `for`/`repeat` never closed its captured variables, so a
+#    closure kept pointing at a register that later code reused;
+#  - `continue` in a `for` whose step is more than one instruction jumped
+#    into the middle of the step;
+#  - leaving a scope closed upvalues by count, so a closure that was compiled
+#    but not created this time closed some other variable's upvalue;
+#  - `break`/`continue` in a `for` nested in a `while` closed the variables
+#    of the `while` body too;
+#  - two closures with the same code but different captured variables were
+#    merged into one function.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+# The two scripts from the bug report, unchanged apart from the assertions.
+fn report_bug_1() {
+    let f = null;
+    for (let i = 0; i < 1; i++) {
+        let k = 42;
+        f = fn() { return k; };
+    }
+    let a = 7;
+    check(f(), 42, "bug 1: closure made in a for loop");
+}
+
+fn report_bug_2() {
+    let n = 0;
+    let guard = 0;
+    for (let c = 0; c < 9; c = c + 4 - 1) {
+        let d = c;
+        guard = guard + 1;
+        if (guard > 50) { check(guard, 0, "bug 2: loop ends"); return 0; }
+        if (c == 3) { continue; }
+        n = n + d;
+    }
+    check(n, 6, "bug 2: continue with a two-operation step");
+
+    # the variant that never ended
+    n = 0;
+    guard = 0;
+    for (let c = 0; c < 9; c = c + 4 - 1) {
+        guard = guard + 1;
+        if (guard > 50) { check(guard, 0, "bug 2 variant: loop ends"); return 0; }
+        if (c == 3) { continue; }
+        n = n + c;
+    }
+    check(n, 6, "bug 2 variant");
+}
+
+fn rounds_each_get_their_own_copy() {
+    let fs = [];
+    for (let i = 0; i < 4; i++) {
+        let k = i * 10;
+        append(fs, fn() { return k; });
+    }
+    let overwrite = "x";
+    for (let i = 0; i < 4; i++)
+        check(fs[i](), i * 10, "round " + i);
+}
+
+fn loop_variable_is_shared() {
+    let fs = [];
+    for (let i = 0; i < 3; i++) {
+        append(fs, fn() { return i; });
+    }
+    # one `i` for the whole loop: every closure sees its last value
+    check(fs[0](), 3, "loop variable, first closure");
+    check(fs[2](), 3, "loop variable, last closure");
+
+    # a copy in the body is the way to keep each round's value
+    let gs = [];
+    for (let i = 0; i < 3; i++) {
+        let j = i;
+        append(gs, fn() { return j; });
+    }
+    check(gs[0](), 0, "copied loop variable, first");
+    check(gs[2](), 2, "copied loop variable, last");
+}
+
+fn closures_in_maps() {
+    let objs = [];
+    for (let i = 0; i < 3; i++) {
+        let x = i;
+        let y = i + 100;
+        append(objs, {
+            "getx": fn() { return x; },
+            "gety": fn() { return y; },
+        });
+    }
+    for (let i = 0; i < 3; i++) {
+        check(objs[i].getx(), i, "map getx " + i);
+        check(objs[i].gety(), i + 100, "map gety " + i);
+    }
+}
+
+fn closures_change_the_captured_variable() {
+    let counters = [];
+    for (let i = 0; i < 3; i++) {
+        let count = i * 100;
+        append(counters, {
+            "inc": fn() { count = count + 1; return count; },
+            "get": fn() { return count; },
+        });
+    }
+    counters[0].inc();
+    counters[0].inc();
+    counters[2].inc();
+    # the two closures of one round share that round's variable
+    check(counters[0].get(), 2, "counter 0");
+    check(counters[1].get(), 100, "counter 1");
+    check(counters[2].get(), 201, "counter 2");
+}
+
+fn closure_sees_later_changes_in_its_round() {
+    let fs = [];
+    for (let i = 0; i < 2; i++) {
+        let k = 1;
+        append(fs, fn() { return k; });
+        k = 5 + i;    # still the same round: the closure sees this
+    }
+    check(fs[0](), 5, "later change, round 0");
+    check(fs[1](), 6, "later change, round 1");
+}
+
+fn with_break() {
+    let fs = [];
+    for (let i = 0; i < 10; i++) {
+        let k = i;
+        append(fs, fn() { return k; });
+        if (i == 2) { break; }
+    }
+    let overwrite = -1;
+    check(len(fs), 3, "break: rounds");
+    check(fs[0](), 0, "break: round 0");
+    check(fs[2](), 2, "break: round 2 (the one that broke)");
+}
+
+fn with_continue() {
+    let fs = [];
+    for (let i = 0; i < 4; i++) {
+        let k = i;
+        append(fs, fn() { return k; });
+        if (i % 2 == 0) { continue; }
+        k = k + 100;
+    }
+    let overwrite = -1;
+    check(fs[0](), 0, "continue: round 0");
+    check(fs[1](), 101, "continue: round 1");
+    check(fs[2](), 2, "continue: round 2");
+    check(fs[3](), 103, "continue: round 3");
+}
+
+fn continue_with_long_steps() {
+    # step of several instructions, continue in an inner block
+    let seen = [];
+    for (let i = 0; i < 20; i = i * 2 + 1) {
+        if (i == 3) { continue; }
+        append(seen, i);
+    }
+    check(len(seen), 4, "i = i * 2 + 1: rounds");
+    check(seen[2], 7, "i = i * 2 + 1: third");
+
+    # two variables stepped at once through a function call
+    let a = 0;
+    let steps = 0;
+    let next = fn(x) { return x + 2; };
+    for (let j = 0; j < 10; j = next(j)) {
+        steps = steps + 1;
+        if (steps > 20) { check(steps, 0, "call step: loop ends"); return 0; }
+        if (j == 4) { continue; }
+        a = a + j;
+    }
+    check(a, 0 + 2 + 6 + 8, "call step");
+
+    # the fused counter loop (`v < limit; v++`) keeps working
+    let s = 0;
+    for (let i = 0; i < 6; i++) {
+        if (i == 2) { continue; }
+        s = s + i;
+    }
+    check(s, 13, "fused counter loop with continue");
+}
+
+fn return_from_inside_a_loop() {
+    let make = fn(n) {
+        for (let i = 0; i < 10; i++) {
+            let k = i * 3;
+            if (i == n) { return fn() { return k; }; }
+        }
+        return null;
+    };
+    let f1 = make(1);
+    let f4 = make(4);
+    check(f1(), 3, "returned from loop, n = 1");
+    check(f4(), 12, "returned from loop, n = 4");
+}
+
+fn nested_loops() {
+    let fs = [];
+    for (let i = 0; i < 3; i++) {
+        let a = i;
+        for (let j = 0; j < 3; j++) {
+            let b = j;
+            append(fs, fn() { return a * 10 + b; });
+        }
+    }
+    let overwrite = 0;
+    let n = 0;
+    for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) {
+            check(fs[n](), i * 10 + j, "nested " + i + "," + j);
+            n++;
+        }
+    }
+
+    # inner loop variable is a fresh variable in every outer round
+    let gs = [];
+    for (let i = 0; i < 2; i++) {
+        for (let j = 0; j < 2; j++) {
+            append(gs, fn() { return j; });
+        }
+    }
+    check(gs[0](), 2, "inner loop variable, outer round 0");
+    check(gs[3](), 2, "inner loop variable, outer round 1");
+}
+
+fn nested_break_continue_keep_outer_variables() {
+    let r = 0;
+    let once = true;
+    while (once) {
+        once = false;
+        let k = 1;
+        let f = fn() { return k; };
+        for (let j = 0; j < 3; j++) { if (j == 1) { break; } }
+        for (let j = 0; j < 3; j++) { if (j == 1) { continue; } }
+        k = 2;
+        r = f();
+    }
+    check(r, 2, "break/continue in for inside while");
+
+    # break out of the inner loop closes only the inner round's variables
+    let fs = [];
+    for (let i = 0; i < 2; i++) {
+        let outer = i;
+        let g = fn() { return outer; };
+        for (let j = 0; j < 5; j++) {
+            let inner = j;
+            append(fs, fn() { return inner; });
+            if (j == 1) { break; }
+        }
+        outer = outer + 50;
+        append(fs, g);
+    }
+    check(fs[0](), 0, "inner round 0");
+    check(fs[1](), 1, "inner round 1");
+    check(fs[2](), 50, "outer still open after inner break");
+    check(fs[5](), 51, "outer, second round");
+}
+
+fn closures_not_created_every_round() {
+    # The closure below is compiled but only created in one round. Leaving
+    # the body must not close some other variable's upvalue instead.
+    let total = 0;
+    let add = fn(x) { total = total + x; };
+    let f = null;
+    for (let i = 0; i < 4; i++) {
+        let k = i;
+        if (i == 2) { f = fn() { return k; }; }
+    }
+    add(5);
+    check(total, 5, "outer variable after conditional closure (for)");
+    check(f(), 2, "conditional closure");
+
+    let w = 0;
+    while (w < 3) {
+        let k = w;
+        if (w == 99) { f = fn() { return k; }; }
+        w = w + 1;
+    }
+    add(1);
+    check(total, 6, "outer variable after conditional closure (while)");
+
+    if (total > 0) {
+        let k = 1;
+        if (total == 99) { f = fn() { return k; }; }
+    }
+    add(1);
+    check(total, 7, "outer variable after conditional closure (if)");
+}
+
+fn while_and_repeat() {
+    let fs = [];
+    let i = 0;
+    while (i < 3) {
+        let k = i;
+        append(fs, fn() { return k; });
+        i++;
+    }
+    let overwrite = 9;
+    check(fs[0](), 0, "while round 0");
+    check(fs[2](), 2, "while round 2");
+
+    let gs = [];
+    let n = 0;
+    repeat {
+        let k = n;
+        append(gs, fn() { return k; });
+        n = n + 1;
+    } until (n < 3);
+    let overwrite2 = 9;
+    check(gs[0](), 0, "repeat round 0");
+    check(gs[2](), 2, "repeat round 2");
+}
+
+fn loops_inside_closures() {
+    let make = fn(base) {
+        let fs = [];
+        for (let i = 0; i < 3; i++) {
+            let v = base + i;
+            append(fs, fn() { return v; });
+        }
+        return fs;
+    };
+    let a = make(10);
+    let b = make(20);
+    check(a[1](), 11, "loop in closure, first call");
+    check(b[2](), 22, "loop in closure, second call");
+    check(a[2](), 12, "loop in closure, first call again");
+
+    # a closure that captures a variable of its parent's loop round, and a
+    # loop inside it that captures it again one level deeper
+    let outer = [];
+    for (let i = 0; i < 2; i++) {
+        let r = i;
+        append(outer, fn() {
+            let inner = [];
+            for (let j = 0; j < 2; j++) {
+                let s = j;
+                append(inner, fn() { return r * 10 + s; });
+            }
+            return inner;
+        });
+    }
+    check(outer[0]()[1](), 1, "two levels, round 0");
+    check(outer[1]()[0](), 10, "two levels, round 1");
+}
+
+fn same_code_different_variables() {
+    let x = 1;
+    let y = 2;
+    let gx = fn() { return x; };
+    let gy = fn() { return y; };
+    check(gx(), 1, "same code, x");
+    check(gy(), 2, "same code, y");
+}
+
+fn main() {
+    report_bug_1();
+    report_bug_2();
+    rounds_each_get_their_own_copy();
+    loop_variable_is_shared();
+    closures_in_maps();
+    closures_change_the_captured_variable();
+    closure_sees_later_changes_in_its_round();
+    with_break();
+    with_continue();
+    continue_with_long_steps();
+    return_from_inside_a_loop();
+    nested_loops();
+    nested_break_continue_keep_outer_variables();
+    closures_not_created_every_round();
+    while_and_repeat();
+    loops_inside_closures();
+    same_code_different_variables();
+    print("ok\n");
+}

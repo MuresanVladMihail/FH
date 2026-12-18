@@ -200,6 +200,22 @@ c.next();
 print(c.read());   # 2
 ```
 
+Closures made in a loop: every round of a `while`, `for` or `repeat` gets
+its own copy of the variables declared with `let` inside the loop body, so
+each closure keeps the values of the round that made it. The loop variable
+of a `for` is different: it is declared once, before the first round, so
+every closure that captures it sees the same variable and, after the loop,
+its last value. Copy it into the body to keep one value per round:
+
+```
+let fs = [];
+for (let i = 0; i < 3; i = i + 1) {
+    let j = i;                        # a new j every round
+    append(fs, fn() { return j; });   # fs[0]() is 0, fs[2]() is 2
+}
+# `fn() { return i; }` instead would give 3 for all three
+```
+
 A function definition can carry a docstring, retrievable with
 `docstring(fn)`:
 

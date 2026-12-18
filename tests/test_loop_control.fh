@@ -1,0 +1,132 @@
+# break and continue: loop bodies without braces, repeat/until, and loops
+# that have already ended.
+#
+# Regressions pinned here:
+#  - the compiler never forgot a block once it ended, so break/continue
+#    after a nested loop belonged to that (finished) loop: they did not
+#    close the outer body's variables, and a break outside any loop
+#    compiled as long as some loop came before it;
+#  - break/continue in a loop body without braces was a compile error;
+#  - continue in repeat jumped to the top of the body and skipped the
+#    until test, so it could loop forever.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+fn compiles(src) {
+    return pcall(eval, src, "f").ok;
+}
+
+fn after_a_finished_inner_loop() {
+    let fs = [];
+    let i = 0;
+    while (i < 3) {
+        let k = i;
+        append(fs, fn() { return k; });
+        for (let j = 0; j < 1; j++) { }
+        i++;
+        if (i == 3) { break; }
+        continue;
+    }
+    let overwrite = 99;
+    check(fs[0](), 0, "while round 0");
+    check(fs[1](), 1, "while round 1 (left by continue)");
+    check(fs[2](), 2, "while round 2 (left by break)");
+
+    let gs = [];
+    for (let a = 0; a < 3; a++) {
+        let k = a * 10;
+        append(gs, fn() { return k; });
+        let n = 0;
+        while (n < 2) { n++; }
+        if (a == 1) { continue; }
+    }
+    let overwrite2 = 99;
+    check(gs[1](), 10, "for round 1 (left by continue)");
+    check(gs[2](), 20, "for round 2");
+}
+
+fn stray_break_and_continue_are_errors() {
+    check(compiles("fn f() { for (let i = 0; i < 1; i++) { } return 1; }"), true, "control");
+    check(compiles("fn f() { for (let i = 0; i < 1; i++) { } break; return 1; }"), false,
+          "break after a for loop");
+    check(compiles("fn f() { let i = 0; while (i < 1) { i++; } continue; return 1; }"), false,
+          "continue after a while loop");
+    check(compiles("fn f() { for (;;) { break; } if (true) { break; } return 1; }"), false,
+          "break in an if after a loop");
+    check(compiles("fn f() { break; }"), false, "break with no loop at all");
+}
+
+fn unbraced_bodies() {
+    let t = 0;
+    for (let i = 0; i < 5; i++) if (i == 2) break; else t++;
+    check(t, 2, "for, unbraced break");
+
+    t = 0;
+    for (let i = 0; i < 5; i++) if (i == 2) continue; else t++;
+    check(t, 4, "for, unbraced continue");
+
+    t = 0;
+    while (t < 5) if (t == 2) break; else t++;
+    check(t, 2, "while, unbraced break");
+
+    let a = 0;
+    let n = 0;
+    while (a < 6) if (a++ % 2 == 0) continue; else n++;
+    check(n, 3, "while, unbraced continue");
+
+    a = 0;
+    repeat if (a > 9) break; else a++; until (a < 5);
+    check(a, 5, "repeat, unbraced body");
+
+    # nested, both without braces
+    t = 0;
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (j == 1) break; else t++;
+    check(t, 3, "nested unbraced break leaves only the inner loop");
+}
+
+fn repeat_continue() {
+    let a = 0;
+    let t = 0;
+    repeat {
+        a++;
+        if (a == 3) { continue; }
+        t = t + a;
+    } until (a < 5);
+    check(t, 1 + 2 + 4 + 5, "repeat continue");
+
+    # continue on the last round must still reach the test and stop
+    a = 0;
+    let guard = 0;
+    repeat {
+        a++;
+        guard++;
+        if (guard > 50) { check(guard, 0, "repeat continue ends"); return 0; }
+        if (a == 5) { continue; }
+    } until (a < 5);
+    check(a, 5, "continue on the last round");
+
+    # closures made in a repeat round left by continue keep that round
+    let fs = [];
+    a = 0;
+    repeat {
+        let k = a;
+        append(fs, fn() { return k; });
+        a++;
+        if (a == 2) { continue; }
+    } until (a < 4);
+    check(fs[1](), 1, "repeat closure, round left by continue");
+    check(fs[3](), 3, "repeat closure, last round");
+}
+
+fn main() {
+    after_a_finished_inner_loop();
+    stray_break_and_continue_are_errors();
+    unbraced_bodies();
+    repeat_continue();
+    print("ok\n");
+}

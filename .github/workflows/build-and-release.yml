@@ -77,6 +77,32 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_name }}
 
+  # The whole suite on Linux under AddressSanitizer, and under gcdebug (asan
+  # plus the collector's root verifier, see CLAUDE.md). The macOS job's
+  # ./run_tests already uses ASan+UBSan; this adds Linux and the GC root
+  # checks, which turn a dangling root into a failure instead of a crash one
+  # run in five. Leak checking is off: the interpreter does not free
+  # everything at exit, and that is not what these runs are for.
+  sanitizers:
+    name: Tests under ${{ matrix.target }}
+    needs: version
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [asan, gcdebug]
+    env:
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build (${{ matrix.target }})
+        run: make -j4 TARGETS=${{ matrix.target }}
+
+      - name: Run tests (${{ matrix.target }})
+        run: ./run_tests.sh
+
   build-macos:
     name: Build MacOS
     needs: version
@@ -194,7 +220,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [version, build-and-test, build-macos, build-windows]
+    needs: [version, build-and-test, sanitizers, build-macos, build-windows]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04
     permissions:

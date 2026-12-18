@@ -1166,6 +1166,26 @@ err:
     return NULL;
 }
 
+/*
+ * The test or step clause of a for loop, up to and including `stop` (';' or
+ * ')'). Either may be left out: an empty test is `true` (loop until break or
+ * return), an empty step is EXPR_NONE, which compile_for() skips.
+ */
+static struct fh_p_expr *parse_for_clause(struct fh_parser *p, uint32_t stop, bool empty_is_true) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return NULL;
+    if (!tok_is_punct(&tok, stop)) {
+        unget_token(p, &tok);
+        char stop_chars[2] = {(char) stop, '\0'};
+        return parse_expr(p, true, stop_chars);
+    }
+    struct fh_p_expr *expr = new_expr(p, tok.loc, empty_is_true ? EXPR_BOOL : EXPR_NONE, 0);
+    if (expr && empty_is_true)
+        expr->data.b = true;
+    return expr;
+}
+
 static struct fh_p_stmt *parse_stmt_for(struct fh_parser *p) {
     struct fh_token tok;
     if (get_token(p, &tok) < 0)
@@ -1184,10 +1204,10 @@ static struct fh_p_stmt *parse_stmt_for(struct fh_parser *p) {
     stmt->data.stmt_for.init = parse_stmt(p);
     if (!stmt->data.stmt_for.init)
         goto err;
-    stmt->data.stmt_for.test = parse_expr(p, true, ";");
+    stmt->data.stmt_for.test = parse_for_clause(p, ';', true);
     if (!stmt->data.stmt_for.test)
         goto err;
-    stmt->data.stmt_for.increment = parse_expr(p, true, ")");
+    stmt->data.stmt_for.increment = parse_for_clause(p, ')', false);
     if (!stmt->data.stmt_for.increment)
         goto err;
 

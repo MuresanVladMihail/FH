@@ -22,6 +22,9 @@ enum fh_bc_opcode {
     OPC_LDNULL,
     OPC_LDC,
 
+    // JMP RA, RS: pc += RS. When RA != 0, first close every open upvalue
+    // pointing at register RA-1 or above (the variables of the scope being
+    // left).
     OPC_JMP,
     OPC_TEST,
     OPC_CMP_EQ,
