@@ -33,8 +33,10 @@ VSCODE = os.path.join(ROOT, 'tools', 'VSCode', 'extensions', 'gwl.fh-0.1.0')
 SUBLIME = os.path.join(ROOT, 'tools', 'Sublime', 'FH')
 VIM_SYNTAX = os.path.join(ROOT, 'tools', 'vim', 'syntax', 'fh.vim')
 
-# Must match std_namespaces[] and the io_tar_* grouping in src/c_funcs.c.
-NAMESPACES = ['math', 'io', 'string', 'os', 'json']
+# Must match std_namespaces[] and std_families[] in src/c_funcs.c.
+NAMESPACES = ['math', 'io', 'string', 'os', 'json', 'net']
+FAMILIES = {'io': ['tar'], 'net': ['packet', 'schema', 'history']}
+ALL_NAMESPACES = NAMESPACES + ['%s.%s' % (ns, f) for ns in NAMESPACES for f in FAMILIES.get(ns, [])]
 INTRINSICS = ['len', 'append']
 
 stale = []
@@ -79,15 +81,16 @@ def namespace_of(name):
     prefix, sep, field = name.partition('_')
     if not sep or prefix not in NAMESPACES or not field:
         return None
-    if prefix == 'io' and field.startswith('tar_'):
-        return 'io.tar', field[4:]
+    for family in FAMILIES.get(prefix, []):
+        if field.startswith(family + '_'):
+            return prefix + '.' + family, field[len(family) + 1:]
     return prefix, field
 
 
 def category_of(name):
     ns = namespace_of(name)
     if ns:
-        return 'tar' if ns[0] == 'io.tar' else ns[0]
+        return 'tar' if ns[0] == 'io.tar' else ns[0].split('.')[0]
     if name == 'gc' or name.startswith('gc_'):
         return 'gc'
     return 'core'
@@ -129,7 +132,7 @@ def build_data():
         sys.exit('undocumented in docs/doc.mkd section 2: ' + ', '.join(missing))
 
     functions = {}
-    namespaces = {ns: {} for ns in NAMESPACES + ['io.tar']}
+    namespaces = {ns: {} for ns in ALL_NAMESPACES}
     for name in sorted(names):
         rows = docs[name]
         sigs = [sig for sig, _ in rows]
@@ -178,7 +181,7 @@ def sublime_syntax(data):
     lists = {
         'builtin_core': cats['core'], 'builtin_gc': cats['gc'],
         'builtin_io': cats['io'] + cats['tar'], 'builtin_json': cats['json'],
-        'builtin_math': cats['math'], 'builtin_os': cats['os'],
+        'builtin_math': cats['math'], 'builtin_net': cats['net'], 'builtin_os': cats['os'],
         'builtin_string': cats['string'],
     }
     for ns, fields in data['namespaces'].items():

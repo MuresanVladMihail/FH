@@ -8,6 +8,7 @@
 #include "program.h"
 #include "pool.h"
 #include "fh.h"
+#include "net/net_funcs.h"
 
 mt19937_state *mt19937_generator;
 vec_void_t *fh_programs_vector;
@@ -81,6 +82,7 @@ struct fh_program *fh_new_program(void) {
     vec_init(&prog->c_roots);
     vec_init(&prog->pinned_objs);
     prog->c_obj_methods = NULL;
+    prog->net_enabled = true;
     prog->gc_survivor_bytes = 0;
     prog->gc_live_bytes = 0;
     prog->gc_collect_at = 1000000;
@@ -105,7 +107,7 @@ struct fh_program *fh_new_program(void) {
         goto err;
 
     // From here on the program owns heap objects; tear it down in full.
-    if (fh_add_std_namespaces(prog) < 0) {
+    if (fh_add_std_namespaces(prog) < 0 || fh_net_init_methods(prog) < 0) {
         fh_free_program(prog);
         return NULL;
     }

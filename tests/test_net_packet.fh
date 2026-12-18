@@ -1,0 +1,156 @@
+# Packets: what is written comes back, bit for bit, and reading too much or
+# nonsense never raises an error.
+
+fn near(a, b, eps) { return math_abs(a - b) <= eps; }
+
+fn fails(f, text) {
+    let r = pcall(f);
+    assert(!r.ok, "expected an error with: " + text);
+    assert(string_find(r.error, text) >= 0, "expected '${text}' in: " + r.error);
+}
+
+fn test_bits() {
+    let p = net_packet_new();
+    for (let bits = 1; bits <= 32; bits++) {
+        p:write_bits(0, bits);
+        p:write_bits((1 << bits) - 1, bits);
+        p:write_bits(1, bits);
+    }
+    p:write_bits(10.0, 8);                          # a whole float is fine
+    for (let bits = 1; bits <= 32; bits++) {
+        assert(p:read_bits(bits) == 0);
+        assert(p:read_bits(bits) == (1 << bits) - 1);
+        assert(p:read_bits(bits) == 1);
+    }
+    assert(p:read_bits(8) == 10);
+    assert(!p:is_bad());
+}
+
+fn test_numbers() {
+    let p = net_packet_new();
+    p:write_number(123.25, 14, 4);
+    p:write_number(123.3, 14, 4);                   # rounds to a quarter
+    p:write_number(-5, 14, 4);                      # too small, too big: clamped
+    p:write_number(99999, 14, 4);
+    p:write_number(-90, 8, 1, -128);                # counted from -128
+    p:write_number(0.5, 8, 100, -1);
+    p:write_float(3.140625);
+    p:write_float(-1.5);
+    assert(p:read_number(14, 4) == 123.25);
+    assert(p:read_number(14, 4) == 123.25);
+    assert(p:read_number(14, 4) == 0);
+    assert(p:read_number(14, 4) == 4095.75);
+    let v = p:read_number(8, 1, -128);
+    assert(v == -90 && type(v) == "integer");
+    assert(near(p:read_number(8, 100, -1), 0.5, 0.0001));
+    assert(p:read_float() == 3.140625);
+    assert(p:read_float() == -1.5);
+    assert(!p:is_bad());
+}
+
+fn test_strings_and_bools() {
+    let p = net_packet_new();
+    p:write_bool(true);                             # so nothing is on a byte border
+    p:write_string("");
+    p:write_string("Ana — șef");
+    p:write_bool(false);
+    p:write_string(string_rep("x", 3000));
+    assert(p:read_bool() == true);
+    assert(p:read_string() == "");
+    assert(p:read_string() == "Ana — șef");
+    assert(p:read_bool() == false);
+    assert(len(p:read_string()) == 3000);
+    assert(!p:is_bad());
+    assert(p:size() == tointeger(math_ceil((1 + 16 + 16 + 8 * len("Ana — șef") + 1 + 16 + 24000) / 8.0)));
+}
+
+fn test_too_much() {
+    let p = net_packet_new();
+    p:write_bits(5, 3);
+    assert(p:read_bits(3) == 5 && !p:is_bad());
+    assert(p:read_bits(1) == 0 && p:is_bad());
+    assert(p:read_string() == "" && p:read_float() == 0 && p:read_bool() == false);
+    assert(p:read_number(8, 1, -10) == -10);        # its lowest value
+    p:reset();
+    assert(!p:is_bad() && p:size() == 0);
+
+    p:write_bits(500, 16);                          # a string of 500 bytes that is not there
+    assert(p:read_string() == "" && p:is_bad());
+
+    p:reset();
+    p:write_bits(2139095040, 32);                   # infinity
+    assert(p:read_float() == 0 && p:is_bad());
+}
+
+fn test_reuse() {
+    let p = net_packet_new();
+    for (let i = 0; i < 50; i++) { p:write_bits(255, 8); }
+    p:reset();
+    p:write_bits(0, 5);
+    p:write_bits(1, 3);
+    assert(p:read_bits(8) == 32, "old contents shine through");
+}
+
+fn test_mistakes() {
+    let p = net_packet_new();
+    fails(fn() { net_packet_write_bits(p, 8, 3); }, "8 does not fit into 3");
+    fails(fn() { net_packet_write_bits(p, -1, 8); }, "whole number");
+    fails(fn() { net_packet_write_bits(p, 1.5, 8); }, "whole number");
+    fails(fn() { net_packet_write_bits(p, 1, 33); }, "1 to 32");
+    fails(fn() { net_packet_write_bits(p, 1); }, "expected 3 argument");
+    fails(fn() { net_packet_write_bits({}, 1, 1); }, "expected a packet");
+    fails(fn() { net_packet_write_bool(p, 1); }, "true or false");
+    fails(fn() { net_packet_write_string(p, 7); }, "expected a string");
+    fails(fn() { net_packet_write_number(p, 1, 8, 0); }, "steps must be above 0");
+    fails(fn() { net_packet_read_bits(p, 0); }, "1 to 32");
+    assert(p:size() == 0, "a refused write left something behind");
+
+    let big = string_rep("x", 60000);
+    let full = net_packet_new();
+    for (let i = 0; i < 4; i++) { full:write_string(big); }
+    let size = full:size();
+    fails(fn() { full:write_string(big); }, "full");
+    assert(full:size() == size);
+}
+
+fn test_names() {
+    assert(net.packet.new == net_packet_new);
+    assert(net.packet.write_bits == net_packet_write_bits);
+    assert(net.history.tick == net_history_tick);
+    assert(net.host == net_host && net.poll == net_poll);
+    assert(net.packet_new == null);
+
+    # Methods do not depend on what a script does to the namespace.
+    let saved = net.packet.size;
+    net.packet.size = fn(p) { return -1; };
+    assert(net_packet_new():size() == 0);
+    net.packet.size = saved;
+}
+
+# The method maps are only reachable from the objects and from the program
+# itself. Between two packets, with no object alive, a collection must not
+# take them.
+fn test_methods_survive_collections() {
+    for (let i = 0; i < 20; i++) {
+        let p = net_packet_new();
+        p:write_bits(i, 8);
+        assert(p:read_bits(8) == i);
+        p = null;
+        gc();
+        let junk = [];
+        for (let k = 0; k < 2000; k++) { append(junk, "junk " + k); }
+        gc();
+    }
+}
+
+fn main() {
+    test_bits();
+    test_numbers();
+    test_strings_and_bools();
+    test_too_much();
+    test_reuse();
+    test_mistakes();
+    test_names();
+    test_methods_survive_collections();
+    print("ok\n");
+}

@@ -141,7 +141,7 @@
     },
     "builtins": {
       "name": "support.function.builtin.fh",
-      "match": "\\b(?:append|assert|contains_key|delete|docstring|error|eval|gc|gc_frequency|gc_info|gc_pause|getproto|getversion|has|io_close|io_filetype|io_mkdir|io_open|io_read|io_remove|io_rename|io_scan_line|io_seek|io_tar_close|io_tar_list|io_tar_open|io_tar_read|io_tar_write_data|io_tar_write_finalize|io_tar_write_header|io_write|json_parse|json_stringify|len|math_abs|math_acos|math_asin|math_atan|math_atan2|math_bcrypt_gen_salt|math_bcrypt_hashpw|math_ceil|math_clamp|math_cos|math_cosh|math_deg|math_exp|math_floor|math_flt_epsilon|math_fmod|math_frexp|math_huge|math_ldexp|math_log|math_log10|math_max|math_maxval|math_md5|math_min|math_modf|math_pi|math_pow|math_rad|math_random|math_randomseed|math_sin|math_sinh|math_sqrt|math_tan|math_tanh|next_key|os_clock|os_command|os_difftime|os_getOS|os_getenv|os_localtime|os_monotonic|os_time|pcall|print|printf|println|reserve|reset|setproto|sort|string_char|string_ends_with|string_find|string_format|string_join|string_lower|string_match|string_rep|string_reverse|string_slice|string_split|string_starts_with|string_substr|string_trim|string_upper|tointeger|tonumber|tostring|type)\\b"
+      "match": "\\b(?:append|assert|contains_key|delete|docstring|error|eval|gc|gc_frequency|gc_info|gc_pause|getproto|getversion|has|io_close|io_filetype|io_mkdir|io_open|io_read|io_remove|io_rename|io_scan_line|io_seek|io_tar_close|io_tar_list|io_tar_open|io_tar_read|io_tar_write_data|io_tar_write_finalize|io_tar_write_header|io_write|json_parse|json_stringify|len|math_abs|math_acos|math_asin|math_atan|math_atan2|math_bcrypt_gen_salt|math_bcrypt_hashpw|math_ceil|math_clamp|math_cos|math_cosh|math_deg|math_exp|math_floor|math_flt_epsilon|math_fmod|math_frexp|math_huge|math_ldexp|math_log|math_log10|math_max|math_maxval|math_md5|math_min|math_modf|math_pi|math_pow|math_rad|math_random|math_randomseed|math_sin|math_sinh|math_sqrt|math_tan|math_tanh|net_broadcast|net_client|net_close|net_disconnect|net_flush|net_history_new|net_history_read|net_history_tick|net_history_write|net_host|net_id|net_is_supported|net_local_addresses|net_packet_is_bad|net_packet_new|net_packet_read_bits|net_packet_read_bool|net_packet_read_float|net_packet_read_number|net_packet_read_string|net_packet_reset|net_packet_size|net_packet_write_bits|net_packet_write_bool|net_packet_write_float|net_packet_write_number|net_packet_write_string|net_peers|net_poll|net_port|net_schema_new|net_send|net_simulate|net_state|net_stats|next_key|os_clock|os_command|os_difftime|os_getOS|os_getenv|os_localtime|os_monotonic|os_time|pcall|print|printf|println|reserve|reset|setproto|sort|string_char|string_ends_with|string_find|string_format|string_join|string_lower|string_match|string_rep|string_reverse|string_slice|string_split|string_starts_with|string_substr|string_trim|string_upper|tointeger|tonumber|tostring|type)\\b"
     },
     "fnDeclName": {
       "patterns": [
@@ -196,6 +196,66 @@
     "namespaces": {
       "patterns": [
         {
+          "match": "\\b(net)\\s*(\\.)\\s*(history)\\s*(\\.)\\s*(new|read|tick|write)\\b",
+          "captures": {
+            "1": {
+              "name": "support.module.fh"
+            },
+            "2": {
+              "name": "punctuation.accessor.fh"
+            },
+            "3": {
+              "name": "support.module.fh"
+            },
+            "4": {
+              "name": "punctuation.accessor.fh"
+            },
+            "5": {
+              "name": "support.function.builtin.fh"
+            }
+          }
+        },
+        {
+          "match": "\\b(net)\\s*(\\.)\\s*(packet)\\s*(\\.)\\s*(is_bad|new|read_bits|read_bool|read_float|read_number|read_string|reset|size|write_bits|write_bool|write_float|write_number|write_string)\\b",
+          "captures": {
+            "1": {
+              "name": "support.module.fh"
+            },
+            "2": {
+              "name": "punctuation.accessor.fh"
+            },
+            "3": {
+              "name": "support.module.fh"
+            },
+            "4": {
+              "name": "punctuation.accessor.fh"
+            },
+            "5": {
+              "name": "support.function.builtin.fh"
+            }
+          }
+        },
+        {
+          "match": "\\b(net)\\s*(\\.)\\s*(schema)\\s*(\\.)\\s*(new)\\b",
+          "captures": {
+            "1": {
+              "name": "support.module.fh"
+            },
+            "2": {
+              "name": "punctuation.accessor.fh"
+            },
+            "3": {
+              "name": "support.module.fh"
+            },
+            "4": {
+              "name": "punctuation.accessor.fh"
+            },
+            "5": {
+              "name": "support.function.builtin.fh"
+            }
+          }
+        },
+        {
           "match": "\\b(string)\\s*(\\.)\\s*(char|ends_with|find|format|join|lower|match|rep|reverse|slice|split|starts_with|substr|trim|upper)\\b",
           "captures": {
             "1": {
@@ -245,6 +305,20 @@
         },
         {
           "match": "\\b(json)\\s*(\\.)\\s*(parse|stringify)\\b",
+          "captures": {
+            "1": {
+              "name": "support.module.fh"
+            },
+            "2": {
+              "name": "punctuation.accessor.fh"
+            },
+            "3": {
+              "name": "support.function.builtin.fh"
+            }
+          }
+        },
+        {
+          "match": "\\b(net)\\s*(\\.)\\s*(broadcast|client|close|disconnect|flush|host|id|is_supported|local_addresses|peers|poll|port|send|simulate|state|stats)\\b",
           "captures": {
             "1": {
               "name": "support.module.fh"

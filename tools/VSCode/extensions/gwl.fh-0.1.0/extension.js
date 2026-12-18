@@ -10,8 +10,19 @@ const data = require('./builtins.json');
 // The namespace written just before the caret: "math." or "io.tar.", with the
 // field typed so far. The longer names come first so io.tar wins over io, and
 // a name that is itself a field (obj.math.) is not a namespace.
-const NAMESPACE_BEFORE = /(?<![.\w])(io\s*\.\s*tar|math|io|string|os|json)\s*\.\s*(\w*)$/;
-const NAMESPACE_BEFORE_WORD = /(?<![.\w])(io\s*\.\s*tar|math|io|string|os|json)\s*\.\s*$/;
+const NAMESPACE_NAMES = Object.keys(data.namespaces)
+    .sort((a, b) => b.length - a.length)
+    .map((ns) => ns.split('.').join('\\s*\\.\\s*'))
+    .join('|');
+const NAMESPACE_BEFORE = new RegExp('(?<![.\\w])(' + NAMESPACE_NAMES + ')\\s*\\.\\s*(\\w*)$');
+const NAMESPACE_BEFORE_WORD = new RegExp('(?<![.\\w])(' + NAMESPACE_NAMES + ')\\s*\\.\\s*$');
+
+// The namespaces inside another one: tar in io; packet, schema, history in net.
+function familiesOf(ns) {
+    return Object.keys(data.namespaces)
+        .filter((name) => name.startsWith(ns + '.') && !name.slice(ns.length + 1).includes('.'))
+        .map((name) => name.slice(ns.length + 1));
+}
 const WORD = /[A-Za-z_][A-Za-z0-9_]*/;
 
 const KIND = vscode.CompletionItemKind;
@@ -71,8 +82,8 @@ function namespaceItem(label, ns) {
 function namespaceCompletions(ns) {
     const items = Object.entries(data.namespaces[ns])
         .map(([field, name]) => functionItem(field, name, true));
-    if (ns === 'io')
-        items.push(namespaceItem('tar', 'io.tar'));
+    for (const family of familiesOf(ns))
+        items.push(namespaceItem(family, ns + '.' + family));
     return items;
 }
 
@@ -112,8 +123,8 @@ const hoverProvider = {
             const name = data.namespaces[normalize(m[1])][word];
             if (name)
                 return new vscode.Hover(documentation(name, true), range);
-            if (normalize(m[1]) === 'io' && word === 'tar')
-                return new vscode.Hover(namespaceItem('tar', 'io.tar').documentation, range);
+            if (familiesOf(normalize(m[1])).includes(word))
+                return new vscode.Hover(namespaceItem(word, normalize(m[1]) + '.' + word).documentation, range);
             return undefined;
         }
         if (/\.\s*$/.test(before))

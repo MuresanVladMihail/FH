@@ -35,6 +35,15 @@ DECLARE_STACK(p_object_stack, union fh_object *);
 // fh_pool_alloc instead of hitting malloc.
 #define FH_NUM_POOL_CLASSES 4
 
+// The kinds of objects the net_* functions make; see src/net/net_funcs.c.
+enum fh_net_kind {
+    FH_NET_KIND_SESSION,
+    FH_NET_KIND_PACKET,
+    FH_NET_KIND_SCHEMA,
+    FH_NET_KIND_HISTORY,
+    FH_NET_KINDS
+};
+
 struct fh_program {
     char last_error_msg[512];
     size_t gc_survivor_bytes; // live object bytes immediately after the last sweep
@@ -65,6 +74,11 @@ struct fh_program {
     map_void_t c_funcs_map;
     /* Optional host hook. Called once on construction, never per method call. */
     struct fh_map *(*c_obj_methods)(struct fh_program *, int, void *);
+
+    // Networking: see fh_set_net_enabled(). The method maps of its objects are
+    // pinned at startup, like vm.char_cache.
+    bool net_enabled;
+    struct fh_map *net_methods[FH_NET_KINDS];
 };
 
 void *fh_load_dynamic_library(const char *path, struct fh_program *prog);

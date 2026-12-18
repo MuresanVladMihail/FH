@@ -1,0 +1,273 @@
+# Sessions on this machine: greeting, channels, goodbyes and refusals.
+
+include "net_helpers.fh"
+
+fn test_two_friends() {
+    let host = open_host({"players": 3});
+    assert(host.session:state() == "open" && host.session:id() == 0 && host.session:port() > 0);
+    let ana = join(host);
+    let bob = join(host);
+    let all = [host, ana, bob];
+    assert(ana.session:state() == "connecting" && ana.session:id() == null);
+    assert(len(ana.session:peers()) == 0);
+
+    let first = wait_for(all, host, "connect").peer;
+    let second = wait_for(all, host, "connect").peer;
+    assert(first + second == 3 && len(host.session:peers()) == 2);
+    assert(wait_for(all, ana, "connect").peer == 0);
+    assert(wait_for(all, bob, "connect").peer == 0);
+    assert(ana.session:state() == "open" && ana.session:peers()[0] == 0);
+    assert(ana.session:id() + bob.session:id() == 3);
+
+    # every channel, both ways
+    for (let channel = 0; channel < 8; channel++) {
+        assert(ana.session:send(0, channel, packet_of(channel * 10), true));
+        let e = wait_for(all, host, "data");
+        assert(e.peer == ana.session:id() && e.channel == channel && e.packet:read_bits(32) == channel * 10);
+    }
+    assert(host.session:broadcast(3, packet_of(99), true) == 2);
+    assert(wait_for(all, ana, "data").packet:read_bits(32) == 99);
+    assert(wait_for(all, bob, "data").packet:read_bits(32) == 99);
+
+    # an unreliable one, an empty one, and one far larger than a datagram
+    assert(host.session:send(ana.session:id(), 1, packet_of(5)));
+    assert(wait_for(all, ana, "data").packet:read_bits(32) == 5);
+    host.session:send(ana.session:id(), 1, net_packet_new(), true);
+    let empty = wait_for(all, ana, "data").packet;
+    assert(empty:size() == 0 && empty:read_bits(1) == 0 && empty:is_bad());
+    let big = net_packet_new();
+    let text = string_rep("0123456789", 6000);
+    big:write_string(text);
+    bob.session:send(0, 2, big, true);
+    assert(wait_for(all, host, "data").packet:read_string() == text);
+    host.session:send(bob.session:id(), 2, big);     # in pieces, and still unreliable
+    assert(wait_for(all, bob, "data").packet:read_string() == text);
+
+    let stats = host.session:stats(ana.session:id());
+    assert(stats.ping >= 0 && stats.sent > 0 && stats.received > 0 && stats.address == "127.0.0.1");
+
+    # nobody there: an answer, not an error
+    assert(host.session:send(7, 0, packet_of(1)) == false);
+    assert(host.session:stats(7) == null);
+
+    # the host sends bob away, and hears of it like of any other
+    let bobs = bob.session:id();
+    assert(host.session:disconnect(bobs, 42));
+    assert(!host.session:disconnect(bobs) && len(host.session:peers()) == 1);
+    let e = wait_for(all, host, "disconnect");
+    assert(e.peer == bobs && e.reason == "local" && e.code == 42);
+    e = wait_for(all, bob, "disconnect");
+    assert(e.peer == 0 && e.reason == "closed" && e.code == 42);
+    assert(bob.session:state() == "closed" && !bob.session:send(0, 0, packet_of(1)));
+
+    # his place is free again
+    let eva = join(host);
+    all = [host, ana, eva];
+    assert(wait_for(all, host, "connect").peer == bobs);
+    wait_for(all, eva, "connect");
+
+    # ana leaves on her own, then the host closes
+    ana.session:close(9);
+    ana.session:close();                             # twice is harmless
+    e = wait_for([host, eva], host, "disconnect");
+    assert(e.reason == "closed" && e.code == 9);
+    host.session:close();
+    e = wait_for([eva], eva, "disconnect");
+    assert(e.reason == "closed" && e.code == 0);
+    assert(host.session:state() == "closed" && len(host.session:peers()) == 0);
+    assert(host.session:poll() == null);
+    fails(fn() { host.session:send(1, 0, packet_of(1)); }, "closed with net_close");
+}
+
+fn refused(host, options) {
+    let guest = join(host, options);
+    let e = wait_for([host, guest], guest, "disconnect");
+    assert(guest.session:state() == "closed" && len(guest.events) == 0);
+    assert(len(host.events) == 0, "the script heard of a stranger");
+    return e.reason;
+}
+
+fn test_refusals() {
+    let host = open_host({"players": 2, "protocol": 5, "key": "sesame"});
+    assert(refused(host, {"protocol": 4, "key": "sesame"}) == "protocol");
+    assert(refused(host, {"protocol": 5}) == "key");
+    assert(refused(host, {"protocol": 5, "key": "sesamE"}) == "key");
+    let ana = join(host, {"protocol": 5, "key": "sesame"});
+    wait_for([host, ana], ana, "connect");
+    wait_for([host, ana], host, "connect");
+    assert(refused(host, {"protocol": 5, "key": "sesame"}) == "full");
+    assert(len(host.session:peers()) == 1);
+}
+
+fn test_nobody_there() {
+    let host = open_host();
+    let port = host.session:port();
+    host.session:close();
+    let ana = Listener(net_client({"address": "127.0.0.1", "port": port, "timeout": 0.5}));
+    let e = wait_for([ana], ana, "disconnect");
+    assert(e.reason == "no_answer" && ana.session:state() == "closed");
+}
+
+fn test_silence() {
+    let host = open_host({"timeout": 0.5});
+    let ana = join(host, {"timeout": 0.5});
+    wait_for([host, ana], ana, "connect");
+    wait_for([host, ana], host, "connect");
+    ana.session:simulate({"loss": 1});               # the cable is out
+    assert(wait_for([host, ana], host, "disconnect").reason == "timeout");
+    assert(wait_for([host, ana], ana, "disconnect").reason == "timeout");
+}
+
+# The host's first words can arrive before its WELCOME does. They must come
+# after "connect", and none may be missing.
+fn test_early_words() {
+    math_randomseed(3);
+    for (let round = 0; round < 6; round++) {
+        let host = open_host();
+        let ana = join(host);
+        ana.session:simulate({"delay": 5, "jitter": 60});
+        let peer = wait_for([host, ana], host, "connect").peer;
+        for (let i = 0; i < 5; i++) { host.session:send(peer, i, packet_of(i), true); }
+        listen_until([host, ana], "five words", fn() { return len(ana.events) >= 6; });
+        assert(ana.events[0].type == "connect");
+        let sum = 0;
+        for (let i = 1; i < 6; i++) { sum = sum + ana.events[i].packet:read_bits(32); }
+        assert(sum == 10);
+    }
+}
+
+# When the delay of a line suddenly grows, ENet by itself starts to throw away
+# unreliable packets, for seconds. None may go missing here: the line is slow,
+# not lossy. (It only does so when the first round trip took a few
+# milliseconds, as on any real network, hence the delay from the start.)
+fn test_sudden_delay() {
+    let host = open_host();
+    let ana = join(host);
+    host.session:simulate({"delay": 15});
+    ana.session:simulate({"delay": 15});
+    let all = [host, ana];
+    let peer = wait_for(all, host, "connect").peer;
+    wait_for(all, ana, "connect");
+    let seen = 0;
+    let talk = fn(rounds) {
+        for (let i = 0; i < rounds; i++) {
+            host.session:send(peer, 0, packet_of(i), true);
+            host.session:send(peer, 1, packet_of(i));
+            host.listen();
+            ana.listen();
+            pause(0.003);
+        }
+    };
+    let count = fn() {
+        ana.listen();
+        host.listen();
+        let e = ana.take("data");
+        while (e != null) { if (e.channel == 1) { seen = seen + 1; } e = ana.take("data"); }
+        return seen;
+    };
+    talk(60);
+    host.session:simulate({"delay": 90});
+    ana.session:simulate({"delay": 90});
+    talk(150);
+    let end = os_monotonic() + PATIENCE;
+    while (count() < 210 && os_monotonic() < end) { pause(0.001); }
+    assert(seen == 210, "${seen} of 210 unreliable packets arrived over a line that loses nothing");
+}
+
+# close(code, wait) stays until what was sent has arrived.
+fn test_close_waits() {
+    let host = open_host();
+    let ana = join(host);
+    wait_for([host, ana], ana, "connect");
+    ana.session:send(0, 0, packet_of(123), true);
+    ana.session:close(1, 0);
+    assert(wait_for([host], host, "data").packet:read_bits(32) == 123);
+    assert(wait_for([host], host, "disconnect").code == 1);
+
+    let start = os_monotonic();
+    let lonely = join(host);
+    lonely.session:close(0, 0.2);                    # nobody answers: not forever
+    assert(os_monotonic() - start < 2);
+}
+
+fn test_waiting_poll() {
+    let host = open_host();
+    let start = os_monotonic();
+    assert(host.session:poll(0.1) == null);
+    let took = os_monotonic() - start;
+    assert(took >= 0.09 && took < 2, "waited ${took} s instead of 0.1");
+}
+
+fn test_ipv6() {
+    let r = pcall(net_host, {"port": 0, "address": "::1"});
+    if (!r.ok) { return; }                           # a machine without IPv6
+    let host = Listener(r.value);
+    let ana = Listener(net_client({"address": "::1", "port": host.session:port()}));
+    wait_for([host, ana], ana, "connect");
+    assert(ana.session:stats(0).address == "::1");
+}
+
+fn test_mistakes() {
+    let host = open_host();
+    let port = host.session:port();
+    fails(fn() { net_host({"port": port, "address": "127.0.0.1"}); }, "could not open UDP port");
+    fails(fn() { net_host({"prot": 1}); }, "unknown option 'prot'");
+    fails(fn() { net_host({}); }, "'port' is missing");
+    fails(fn() { net_host({"port": 70000}); }, "0 to 65535");
+    fails(fn() { net_host({"port": "1"}); }, "must be a number");
+    fails(fn() { net_host({"port": 1.5}); }, "whole numbers");
+    fails(fn() { net_host(45000); }, "map of options");
+    fails(fn() { net_client({"port": 1}); }, "'address' is missing");
+    # An address that cannot be found is an error for the script. (ENet's own
+    # lookup crashed here on Alpine Linux: freeaddrinfo(NULL) and musl.) None
+    # of these needs an answer from a name server.
+    fails(fn() { net_client({"port": 1, "address": "not an address"}); }, "unknown address");
+    fails(fn() { net_client({"port": 1, "address": ""}); }, "unknown address");
+    fails(fn() { net_client({"port": 1, "address": "999.1.1.1"}); }, "unknown address");
+    fails(fn() { net_host({"port": 0, "address": "::zz"}); }, "unknown address");
+    fails(fn() { host.session:send(1, 8, packet_of(1)); }, "0 to 7");
+    fails(fn() { host.session:send(1, 0, "text"); }, "expected a packet");
+    fails(fn() { host.session:send(1, 0, packet_of(1), 1); }, "true or false");
+    fails(fn() { net_poll(packet_of(1)); }, "expected a session");
+    fails(fn() { host.session:simulate({"loss": 2}); }, "0 to 1");
+    fails(fn() { host.session:simulate({"los": 1}); }, "unknown option 'los'");
+}
+
+# A session nobody holds any more says goodbye and closes its port.
+fn join_and_forget(host) {
+    let ana = join(host);
+    wait_for([host, ana], ana, "connect");
+    wait_for([host, ana], host, "connect");
+}
+
+# A finished call leaves its values in registers the collector still looks at.
+fn overwrite_registers(depth) {
+    let a = 1; let b = 2; let c = 3; let d = 4; let e = 5; let f = 6; let g = 7; let h = 8;
+    if (depth > 0) { overwrite_registers(depth - 1); }
+    return a + b + c + d + e + f + g + h;
+}
+
+fn test_collected() {
+    let host = open_host();
+    join_and_forget(host);
+    overwrite_registers(12);
+    gc();
+    assert(wait_for([host], host, "disconnect").reason == "closed");
+}
+
+fn main() {
+    if (!net_test_possible()) { return 0; }
+    test_two_friends();
+    test_refusals();
+    test_nobody_there();
+    test_silence();
+    test_early_words();
+    test_sudden_delay();
+    test_close_waits();
+    test_waiting_poll();
+    test_ipv6();
+    test_mistakes();
+    test_collected();
+    assert(type(net_local_addresses()) == "array");
+    print("ok\n");
+}

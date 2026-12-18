@@ -52,6 +52,14 @@ const tests = {
         assert.strictEqual(items.get('open').detail, 'io.tar.open(path[, mode])');
         assert.ok(items.has('write_header'));
     },
+    async 'net. offers its functions and the packet, schema and history namespaces'() {
+        const items = await completeAtEnd('let s = net.');
+        assert.ok(items.has('host') && items.has('poll'));
+        for (const family of ['packet', 'schema', 'history'])
+            assert.strictEqual(items.get(family).kind, vscode.CompletionItemKind.Module);
+        const packet = await completeAtEnd('net . packet.wr');
+        assert.strictEqual(packet.get('write_bits').detail, 'net.packet.write_bits(packet, value, bits)');
+    },
     async 'string. and json. and os.'() {
         assert.ok((await completeAtEnd('string.')).has('starts_with'));
         assert.ok((await completeAtEnd('json.')).has('stringify'));

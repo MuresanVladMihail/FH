@@ -1,0 +1,76 @@
+# Shared by the test_net_* files. Everything runs on this machine, on ports the
+# system picks, and every wait has an end.
+
+let PATIENCE = 8.0;      # seconds; a slow CI machine under ASan needs some
+
+fn net_test_possible() {
+    if (net_is_supported()) { return true; }
+    print("ok (this build has no networking)\n");
+    return false;
+}
+
+fn fails(f, text) {
+    let r = pcall(f);
+    assert(!r.ok, "expected an error with: " + text);
+    assert(string_find(r.error, text) >= 0, "expected '${text}' in: " + r.error);
+}
+
+# Collects the events of one session.
+fn Listener(session) {
+    let me = {"session": session, "events": []};
+    me.listen = fn() {
+        let e = session:poll();
+        while (e != null) {
+            append(me.events, e);
+            e = session:poll();
+        }
+    };
+    # Takes the oldest event of that type out of the list.
+    me.take = fn(type_) {
+        for (let i = 0; i < len(me.events); i++) {
+            if (me.events[i].type == type_) { return delete(me.events, i); }
+        }
+        return null;
+    };
+    return me;
+}
+
+fn pause(seconds) {
+    let end = os_monotonic() + seconds;
+    while (os_monotonic() < end) { }
+}
+
+# Lets all of them listen until done() says so.
+fn listen_until(listeners, what, done) {
+    let end = os_monotonic() + PATIENCE;
+    while (!done()) {
+        assert(os_monotonic() < end, "waited too long for: " + what);
+        for (let i = 0; i < len(listeners); i++) { listeners[i].listen(); }
+        pause(0.0005);
+    }
+}
+
+# Waits for one event at one of them and returns it.
+fn wait_for(listeners, who, type_) {
+    let got = null;
+    listen_until(listeners, "'${type_}'", fn() { got = who.take(type_); return got != null; });
+    return got;
+}
+
+fn open_host(options = {}) {
+    options.port = 0;
+    options.address = "127.0.0.1";
+    return Listener(net_host(options));
+}
+
+fn join(host, options = {}) {
+    options.port = host.session:port();
+    options.address = "127.0.0.1";
+    return Listener(net_client(options));
+}
+
+fn packet_of(number) {
+    let p = net_packet_new();
+    p:write_bits(number, 32);
+    return p;
+}

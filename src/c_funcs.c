@@ -19,6 +19,7 @@
 #include "crypto/md5.h"
 #include "crypto/bcrypt.h"
 #include "cJSON.h"
+#include "net/net_funcs.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -3279,6 +3280,7 @@ static int fn_eval(struct fh_program *prog, struct fh_value *ret, struct fh_valu
         fh_close_input(in);
         return fh_set_error(prog, "eval(): out of memory");
     }
+    p->net_enabled = prog->net_enabled; // or eval() would be a way around it
     if (fh_compile_input(p, in) < 0) {
         fh_free_program(p);
         return fh_set_error(prog, "Couldn't compile input string: %s",
@@ -3414,14 +3416,54 @@ const struct fh_named_c_func fh_std_c_funcs[] = {
 
     DEF_FN(json_parse),
     DEF_FN(json_stringify),
+
+    DEF_FN(net_is_supported),
+    DEF_FN(net_host),
+    DEF_FN(net_client),
+    DEF_FN(net_local_addresses),
+
+    DEF_FN(net_poll),
+    DEF_FN(net_send),
+    DEF_FN(net_broadcast),
+    DEF_FN(net_flush),
+    DEF_FN(net_disconnect),
+    DEF_FN(net_close),
+    DEF_FN(net_state),
+    DEF_FN(net_id),
+    DEF_FN(net_port),
+    DEF_FN(net_peers),
+    DEF_FN(net_stats),
+    DEF_FN(net_simulate),
+
+    DEF_FN(net_packet_new),
+    DEF_FN(net_packet_write_bits),
+    DEF_FN(net_packet_write_bool),
+    DEF_FN(net_packet_write_number),
+    DEF_FN(net_packet_write_float),
+    DEF_FN(net_packet_write_string),
+    DEF_FN(net_packet_read_bits),
+    DEF_FN(net_packet_read_bool),
+    DEF_FN(net_packet_read_number),
+    DEF_FN(net_packet_read_float),
+    DEF_FN(net_packet_read_string),
+    DEF_FN(net_packet_is_bad),
+    DEF_FN(net_packet_size),
+    DEF_FN(net_packet_reset),
+
+    DEF_FN(net_schema_new),
+
+    DEF_FN(net_history_new),
+    DEF_FN(net_history_write),
+    DEF_FN(net_history_read),
+    DEF_FN(net_history_tick),
 };
 const int fh_std_c_funcs_len = sizeof(fh_std_c_funcs) / sizeof(fh_std_c_funcs[0]);
 
 /*
  * Standard library namespaces.
  *
- * Every math_*, io_*, string_*, os_* and json_* function is also a field of
- * a global map named after its prefix: math.sin is math_sin, string.split is
+ * Every math_*, io_*, string_*, os_*, json_* and net_* function is also a field
+ * of a global map named after its prefix: math.sin is math_sin, string.split is
  * string_split and io.tar.open is io_tar_open. The field holds the same C
  * function value as the flat name, so both spellings run the same code and
  * compare equal, and every script written against the flat names keeps
@@ -3433,7 +3475,18 @@ const int fh_std_c_funcs_len = sizeof(fh_std_c_funcs) / sizeof(fh_std_c_funcs[0]
  * Each access goes through a map lookup, which a flat name does not need.
  * In a hot loop, copy the function to a local first: let sin = math.sin;
  */
-static const char *const std_namespaces[] = { "math", "io", "string", "os", "json" };
+static const char *const std_namespaces[] = {"math", "io", "string", "os", "json", "net"};
+
+// Families inside a namespace: io_tar_open is io.tar.open, and
+// net_packet_new is net.packet.new.
+static const struct {
+    const char *parent, *name;
+} std_families[] = {
+    {"io", "tar"},
+    {"net", "packet"},
+    {"net", "schema"},
+    {"net", "history"},
+};
 
 static struct fh_map *std_namespace_child(struct fh_program *prog, struct fh_map *parent,
                                           const char *name) {
@@ -3457,14 +3510,11 @@ static struct fh_map *std_namespace_child(struct fh_program *prog, struct fh_map
 int fh_add_std_namespaces(struct fh_program *prog) {
     const int pin_state = fh_get_pin_state(prog);
     struct fh_map *roots[ARRAY_SIZE(std_namespaces)];
-    struct fh_map *io = NULL;
 
     for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
         roots[i] = fh_make_map(prog, true);
         if (!roots[i])
             goto oom;
-        if (strcmp(std_namespaces[i], "io") == 0)
-            io = roots[i];
         struct fh_value val = { .type = FH_VAL_MAP, .data.obj = roots[i] };
         if (fh_add_global_var(prog, std_namespaces[i], &val) < 0)
             goto oom;
@@ -3477,10 +3527,12 @@ int fh_add_std_namespaces(struct fh_program *prog) {
             continue;
 
         struct fh_map *target = NULL;
+        const char *parent = NULL;
         for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
             if (strlen(std_namespaces[i]) == (size_t) (sep - name) &&
                 strncmp(name, std_namespaces[i], sep - name) == 0) {
                 target = roots[i];
+                parent = std_namespaces[i];
                 break;
             }
         }
@@ -3488,12 +3540,16 @@ int fh_add_std_namespaces(struct fh_program *prog) {
             continue;
 
         const char *field = sep + 1;
-        // io_tar_* is a family of its own: io.tar.open, io.tar.read, ...
-        if (target == io && strncmp(field, "tar_", 4) == 0) {
-            target = std_namespace_child(prog, target, "tar");
-            if (!target)
-                goto oom;
-            field += 4;
+        for (int i = 0; i < ARRAY_SIZE(std_families); i++) {
+            const size_t len = strlen(std_families[i].name);
+            if (strcmp(parent, std_families[i].parent) == 0 &&
+                strncmp(field, std_families[i].name, len) == 0 && field[len] == '_') {
+                target = std_namespace_child(prog, target, std_families[i].name);
+                if (!target)
+                    goto oom;
+                field += len + 1;
+                break;
+            }
         }
 
         struct fh_string *key_str = fh_make_string(prog, true, field);

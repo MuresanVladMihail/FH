@@ -1,0 +1,293 @@
+# Snapshots: the reader ends up with the writer's list, whatever was lost on
+# the way, and damaged ones are refused without an error.
+
+fn fails(f, text) {
+    let r = pcall(f);
+    assert(!r.ok, "expected an error with: " + text);
+    assert(string_find(r.error, text) >= 0, "expected '${text}' in: " + r.error);
+}
+
+fn fields() {
+    return net_schema_new([["id", 8], ["kind", 5], ["x", 14, 4, 6], ["y", 14, 4, 6], ["heat", 9, 1, 4, -256]]);
+}
+
+fn thing(id) { return {"id": id, "kind": id % 32, "x": id * 8.0, "y": 100.0, "heat": 0 - id}; }
+
+fn same(list, items) {
+    let n = 0;
+    let k = next_key(items, null);
+    while (k != null) { n = n + 1; k = next_key(items, k); }
+    if (n != len(list)) { return false; }
+    for (let i = 0; i < len(list); i++) {
+        let a = list[i];
+        let b = items[a.id];
+        if (b == null || b.id != a.id || b.kind != a.kind || b.heat != a.heat ||
+            math_abs(b.x - a.x) > 0.126 || math_abs(b.y - a.y) > 0.126) { return false; }
+    }
+    return true;
+}
+
+fn test_basics() {
+    let schema = fields();
+    let w = net_history_new(schema);
+    let r = net_history_new(schema);
+    let items = {};
+    let list = [thing(3), thing(200), thing(7)];     # the order does not matter
+    let p = net_packet_new();
+
+    assert(r:tick() == 0);
+    w:write(p, list, 10, 0);
+    let whole = p:size();
+    let news = r:read(p, items);
+    assert(news.tick == 10 && len(news.added) == 3 && len(news.removed) == 0);
+    assert(same(list, items) && r:tick() == 10);
+    assert(type(items[3].kind) == "integer" && type(items[3].x) == "number");
+
+    # changes only, in place
+    let before = items[7];
+    list[2].x = list[2].x + 2.5;
+    p:reset();
+    w:write(p, list, 13, r:tick());
+    assert(p:size() < whole / 1.5, "changes are not smaller than everything");
+    news = r:read(p, items);
+    assert(len(news.added) == 0 && len(news.removed) == 0 && same(list, items));
+    assert(items[7].x == 58.5 && before.x == 58.5, "the map was replaced instead of updated");
+
+    # one goes, one comes
+    delete(list, 0);
+    append(list, thing(4));
+    p:reset();
+    w:write(p, list, 16, r:tick());
+    news = r:read(p, items);
+    assert(len(news.added) == 1 && news.added[0] == 4);
+    assert(len(news.removed) == 1 && news.removed[0] == 3);
+    assert(same(list, items) && items[3] == null);
+
+    # an empty world, and a map instead of an array
+    p:reset();
+    w:write(p, {}, 19, r:tick());
+    news = r:read(p, items);
+    assert(len(news.removed) == 3 && len(items) == 0);
+    let by_id = {};
+    by_id[9] = thing(9);
+    p:reset();
+    w:write(p, by_id, 22, r:tick());
+    assert(len(r:read(p, items).added) == 1 && items[9].x == 72);
+}
+
+# B appears and is gone again before the writer hears that we saw it.
+fn test_come_and_go_unconfirmed() {
+    let schema = fields();
+    let w = net_history_new(schema);
+    let r = net_history_new(schema);
+    let items = {};
+    let p = net_packet_new();
+    w:write(p, [thing(1)], 1, 0); r:read(p, items);
+    p:reset(); w:write(p, [thing(1), thing(2)], 2, 1); r:read(p, items);
+    assert(items[2] != null);
+    p:reset(); w:write(p, [thing(1)], 3, 1);
+    let news = r:read(p, items);
+    assert(len(news.removed) == 1 && news.removed[0] == 2 && items[2] == null);
+}
+
+fn test_hold() {
+    let schema = fields();
+    let w = net_history_new(schema);
+    let r = net_history_new(schema);
+    let items = {};
+    let p = net_packet_new();
+    let list = [thing(1), thing(2)];
+    w:write(p, list, 1, 0); r:read(p, items);
+    list[0].x = 500.0; list[1].x = 600.0;
+    append(list, thing(3));
+    p:reset(); w:write(p, list, 2, 1, [3, 2]);       # 2 stays as it was, 3 is not told
+    r:read(p, items);
+    assert(items[1].x == 500 && items[2].x == 16 && items[3] == null);
+    p:reset(); w:write(p, list, 3, 2);               # and now they catch up
+    r:read(p, items);
+    assert(same(list, items));
+}
+
+# Two lists and a number in one packet. The reader misses the base of the
+# first list, and can still read the rest.
+fn test_skips_what_it_cannot_read() {
+    let schema = fields();
+    let w = net_history_new(schema);
+    let r = net_history_new(schema);
+    let w2 = net_history_new(schema);
+    let r2 = net_history_new(schema);
+    let items = {}; let items2 = {};
+    let lost = net_packet_new();
+    let p = net_packet_new();
+    w:write(lost, [thing(1)], 5, 0);
+    w:write(p, [thing(1)], 6, 5);                    # based on what was lost
+    w2:write(p, [thing(2)], 6, 0);
+    p:write_bits(77, 8);
+    assert(r:read(p, items) == null && len(items) == 0 && r:tick() == 0);
+    assert(!p:is_bad());
+    assert(r2:read(p, items2).tick == 6 && items2[2].x == 16);
+    assert(p:read_bits(8) == 77 && !p:is_bad());
+
+    # r asks for everything (tick 0), and the writer complies
+    p:reset(); w:write(p, [thing(1)], 7, r:tick());
+    assert(r:read(p, items).tick == 7 && r:tick() == 7);
+
+    # After one it could not use, it asks for everything again, although it
+    # still has the older one.
+    let other = net_history_new(schema);
+    p:reset(); other:write(p, [thing(1)], 20, 0);
+    p:reset(); other:write(p, [thing(1)], 21, 20);
+    assert(r:read(p, items) == null && r:tick() == 0 && items[1] != null);
+    p:reset(); w:write(p, [thing(1), thing(2)], 22, r:tick());
+    assert(r:read(p, items).tick == 22 && r:tick() == 22 && items[2] != null);
+
+    # the same one again is out of date
+    p:reset(); w2:write(p, [thing(2)], 8, 6);
+    let again = net_packet_new(); 
+    assert(r2:read(p, items2) != null);
+    w2 = net_history_new(schema);
+    w2:write(again, [thing(5)], 2, 0);               # the sender started over
+    assert(r2:read(again, items2).tick == 2 && items2[5] != null && items2[2] == null);
+}
+
+# A long run over a bad line, checked against the writer's own list.
+fn test_random_world() {
+    math_randomseed(11);
+    let schema = fields();
+    let w = net_history_new(schema);
+    let r = net_history_new(schema);
+    let items = {};
+    let list = [];
+    let confirmed = 0;
+    let on_the_way = [];                             # confirmations that arrive later
+    let applied = 0;
+    for (let tick = 1; tick <= 1500; tick++) {
+        for (let i = len(list) - 1; i >= 0; i = i - 1) {
+            let t = list[i];
+            let dice = math_random(1, 100);
+            if (dice <= 40) { t.x = math_clamp(t.x + math_random(-12, 12) / 4.0, 0, 4095); }
+            elif (dice <= 45) { t.y = math_random(0, 4000) + 0.25; }
+            elif (dice <= 50) { t.heat = math_random(-256, 255); }
+            elif (dice == 100) { delete(list, i); }
+        }
+        if (len(list) < 60) {
+            let id = math_random(0, 255);
+            let free = true;
+            for (let i = 0; i < len(list); i++) { if (list[i].id == id) { free = false; } }
+            if (free) { append(list, thing(id)); }
+        }
+        if (tick % 400 == 0) { w = net_history_new(schema); confirmed = confirmed; }  # forgets everything
+        let p = net_packet_new();
+        w:write(p, list, tick, confirmed);
+        if (math_random(1, 100) > 20) {              # one in five is lost
+            let news = r:read(p, items);
+            if (news != null) {
+                applied = applied + 1;
+                assert(same(list, items), "wrong world at tick ${tick}");
+            }
+            append(on_the_way, [tick + math_random(1, 6), r:tick()]);
+        }
+        while (len(on_the_way) > 0 && on_the_way[0][0] <= tick) {
+            if (math_random(1, 100) > 20) { confirmed = on_the_way[0][1]; }
+            delete(on_the_way, 0);
+        }
+    }
+    assert(applied > 1000, "only ${applied} snapshots could be used");
+}
+
+# Whatever the bytes are: an answer or null, never an error.
+fn test_garbage() {
+    math_randomseed(5);
+    let schema = fields();
+    let w = net_history_new(schema);
+    let r = net_history_new(schema);
+    let items = {};
+    let p = net_packet_new();
+    let list = [];
+    for (let i = 0; i < 40; i++) { append(list, thing(i * 5)); }
+    w:write(p, list, 1, 0);
+    r:read(p, items);
+
+    for (let round = 0; round < 3000; round++) {
+        p:reset();
+        if (round % 2 == 0) {
+            for (let i = math_random(0, 60); i > 0; i = i - 1) { p:write_bits(math_random(0, 65535), 16); }
+        } else {
+            # a good one with a few bits replaced
+            let good = net_packet_new();
+            let one = net_history_new(schema);
+            one:write(good, list, math_random(2, 60), 0);
+            let bits = good:size() * 8;
+            let hit = math_random(0, bits - 1);
+            for (let at = 0; at < bits; at++) {
+                let b = good:read_bits(1);
+                if (at >= hit && at < hit + 3) { b = math_random(0, 1); }
+                p:write_bits(b, 1);
+            }
+        }
+        r:read(p, items);
+        p:read_string();
+        p:is_bad();
+    }
+    # ... and it still works
+    p:reset();
+    w:write(p, list, 100000, 0);
+    let news = r:read(p, items);
+    assert(news != null || r:tick() == 0);
+    let fresh = net_history_new(schema);
+    let clean = {};
+    p:reset();
+    w:write(p, list, 100001, 0);
+    assert(fresh:read(p, clean) != null && same(list, clean));
+}
+
+fn test_mistakes() {
+    fails(fn() { net_schema_new([]); }, "2 to 32 fields");
+    fails(fn() { net_schema_new([["id", 8], ["x", 40]]); }, "bits must be 1 to 32");
+    fails(fn() { net_schema_new([["id", 8], ["x", 4, 1, 4]]); }, "small must be 0 or less than bits");
+    fails(fn() { net_schema_new([["id", 8, 4], ["x", 4]]); }, "is the id");
+    fails(fn() { net_schema_new([["id", 8], ["x", 4], ["x", 4]]); }, "twice");
+    fails(fn() { net_schema_new([["id", 8], "x"]); }, "must be [name");
+
+    let h = net_history_new(fields());
+    let p = net_packet_new();
+    fails(fn() { h:write(p, [{"id": 1}], 1, 0); }, "has no number 'kind'");
+    fails(fn() { h:write(p, [thing(1), 5], 1, 0); }, "not a map");
+    fails(fn() { h:write(p, [thing(300)], 1, 0); }, "does not fit into 8");
+    fails(fn() { h:write(p, [thing(4), thing(9), thing(4)], 1, 0); }, "in the list twice");
+    fails(fn() { h:write(p, [], 0, 0); }, "must grow");
+    h:write(p, [], 5, 0);
+    fails(fn() { h:write(p, [], 5, 0); }, "must grow");
+    fails(fn() { h:write(p, 7, 6, 0); }, "an array or a map");
+    fails(fn() { h:write(p, [], 6, 0, ["a"]); }, "not an id");
+    fails(fn() { h:read(p, []); }, "expected a map");
+    # a confirmed tick comes from the network: any number is accepted
+    h:write(p, [], 7, 4294967295);
+}
+
+# Fields may come from a prototype, and the schema outlives its variable.
+fn test_prototypes_and_lifetime() {
+    let Viper = {"kind": 4, "heat": 0};
+    let h = net_history_new(fields());
+    let r = net_history_new(fields());
+    gc();
+    let junk = [];
+    for (let i = 0; i < 5000; i++) { append(junk, "junk " + i); }
+    let items = {};
+    let p = net_packet_new();
+    h:write(p, [setproto({"id": 1, "x": 5, "y": 6}, Viper)], 1, 0);
+    r:read(p, items);
+    assert(items[1].kind == 4 && items[1].x == 5);
+}
+
+fn main() {
+    test_basics();
+    test_come_and_go_unconfirmed();
+    test_hold();
+    test_skips_what_it_cannot_read();
+    test_random_world();
+    test_garbage();
+    test_mistakes();
+    test_prototypes_and_lifetime();
+    print("ok\n");
+}

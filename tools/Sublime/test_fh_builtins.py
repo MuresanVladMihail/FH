@@ -119,6 +119,19 @@ def test_io_and_tar():
     assert items['open'].annotation == 'io.tar.open(path[, mode])'
 
 
+def test_net_and_its_families():
+    items = complete('let s = net.')
+    assert items['host'].annotation == 'net.host(options)'
+    for family in ('packet', 'schema', 'history'):
+        assert items[family].kind == sublime.KIND_NAMESPACE and items[family].completion == family + '.'
+    assert 'packet_new' not in items
+    items = complete('net . packet.wr')
+    assert items['write_bits'].annotation == 'net.packet.write_bits(packet, value, bits)'
+    assert 'net.history.read(history, packet, items)' in hover('net.history.read(h, p, m);', 'read')
+    assert 'Namespace <code>net.packet</code>' in hover('net.packet.new();', 'packet')
+    assert complete('session.net.') == {}
+
+
 def test_not_a_namespace():
     assert complete('obj.math.') == {}
     assert complete('# math.') == {}

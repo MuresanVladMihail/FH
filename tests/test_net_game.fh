@@ -1,0 +1,167 @@
+# One host, three friends, 200 creatures: the size of the game this module was
+# made for. Nobody may end up with a wrong world, and every snapshot has to fit
+# into one datagram (1204 bytes).
+
+include "net_helpers.fh"
+
+let LIMIT = 1200;
+let DELAY = 9;      # ticks until the host hears what a friend has: 150 ms
+
+fn creature_fields() {
+    return net_schema_new([
+        ["id", 8], ["kind", 5], ["x", 14, 4, 6], ["y", 14, 4, 6],
+        ["dir", 5], ["state", 4], ["hp", 7], ["flags", 4]
+    ]);
+}
+
+# Walks about like a creature in a game: straight on, sometimes turning,
+# sometimes hit or changing what it does. 60 ticks are a second.
+fn step(c) {
+    if (math_random(1, 1000) <= 20) { c.angle = c.angle + (math_random() - 0.5) * 2.0; }
+    if (math_random(1, 1000) <= 10) { c.state = math_random(0, 5); }
+    if (math_random(1, 1000) <= 10) { c.hp = math_random(1, 100); c.flags = math_random(0, 3); }
+    c.x = c.x + math_cos(c.angle) * c.speed;
+    c.y = c.y + math_sin(c.angle) * c.speed;
+    if (c.x < 20 || c.x > 3500 || c.y < 20 || c.y > 3500) {
+        c.angle = c.angle + 3.14;
+        c.x = math_clamp(c.x, 20.0, 3500.0);
+        c.y = math_clamp(c.y, 20.0, 3500.0);
+    }
+    c.dir = tointeger(math_floor(math_abs(c.angle) * 5.09)) % 32;
+}
+
+fn far_first(creatures, hero, n) {
+    let order = [];
+    for (let i = 0; i < len(creatures); i++) {
+        let c = creatures[i];
+        let dx = c.x - hero.x; let dy = c.y - hero.y;
+        append(order, [dx * dx + dy * dy, c.id]);
+    }
+    sort(order, fn(a, b) { return a[0] > b[0]; });
+    let ids = [];
+    for (let i = 0; i < n && i < len(order); i++) { append(ids, order[i][1]); }
+    return ids;
+}
+
+fn near_enough(creatures, items, slack) {
+    if (len(items) != len(creatures)) { return false; }
+    for (let i = 0; i < len(creatures); i++) {
+        let a = creatures[i]; let b = items[a.id];
+        if (b == null || math_abs(a.x - b.x) > slack || math_abs(a.y - b.y) > slack) { return false; }
+    }
+    return true;
+}
+
+fn play(host, friends, n_moving, n_held, seconds) {
+    let schema = creature_fields();
+    let creatures = [];
+    let speeds = [1.6, 0.5, 0.75, 1.2, 1.0];
+    for (let i = 0; i < 200; i++) {
+        append(creatures, {"id": i, "kind": i % 20, "x": math_random(100, 3400) * 1.0, "y": math_random(100, 3400) * 1.0,
+            "angle": math_random() * 6.28, "speed": speeds[i % 5], "dir": 0, "state": 1, "hp": 100, "flags": 0});
+    }
+    let links = {};
+    let all = [host];
+    for (let i = 0; i < len(friends); i++) {
+        links[friends[i].session:id()] = {"history": net_history_new(schema), "confirmed": 0, "on_the_way": [],
+            "hero": {"x": 500.0 + i * 900.0, "y": 1700.0}};
+        friends[i].history = net_history_new(schema);
+        friends[i].items = {};
+        append(all, friends[i]);
+    }
+
+    let total = 0; let largest = 0; let first = 0; let count = 0;
+    let out = net_packet_new();
+    for (let tick = 1; tick <= seconds * 60; tick++) {
+        for (let i = 0; i < n_moving; i++) { step(creatures[i]); }
+
+        host.listen();
+        let e = host.take("data");
+        while (e != null) {
+            append(links[e.peer].on_the_way, [tick + DELAY, e.packet:read_bits(32)]);
+            e = host.take("data");
+        }
+
+        if (tick % 3 == 0) {
+            let peer = next_key(links, null);
+            while (peer != null) {
+                let link = links[peer];
+                let way = link.on_the_way;
+                while (len(way) > 0 && way[0][0] <= tick) {
+                    if (way[0][1] < tick) { link.confirmed = way[0][1]; }
+                    delete(way, 0);
+                }
+                # Each snapshot leaves out some of the far ones; every third
+                # one catches up with another third of them.
+                let hold = [];
+                if (n_held > 0 && link.confirmed > 0) {
+                    let far = far_first(creatures, link.hero, n_held);
+                    for (let i = 0; i < len(far); i++) {
+                        if (far[i] % 3 != (tick / 3) % 3) { append(hold, far[i]); }
+                    }
+                }
+                out:reset();
+                link.history:write(out, creatures, tick, link.confirmed, hold);
+                host.session:send(peer, 2, out);
+                if (link.confirmed == 0) {
+                    if (out:size() > first) { first = out:size(); }
+                } else {
+                    total = total + out:size();
+                    count = count + 1;
+                    if (out:size() > largest) { largest = out:size(); }
+                }
+                peer = next_key(links, peer);
+            }
+        }
+        for (let i = 0; i < len(friends); i++) {
+            let f = friends[i];
+            f.listen();
+            e = f.take("data");
+            while (e != null) { f.history:read(e.packet, f.items); e = f.take("data"); }
+            if (tick % 2 == 0) { f.session:send(0, 1, packet_of(f.history:tick())); }
+        }
+        pause(0.001);
+    }
+
+    # One more without holding anything back, and all four agree.
+    let last = seconds * 60 + 3;
+    let peer = next_key(links, null);
+    while (peer != null) {
+        out:reset();
+        links[peer].history:write(out, creatures, last, 0);
+        host.session:send(peer, 2, out, true);
+        peer = next_key(links, peer);
+    }
+    listen_until(all, "the last snapshot", fn() {
+        let ready = true;
+        for (let i = 0; i < len(friends); i++) {
+            let f = friends[i];
+            let d = f.take("data");
+            while (d != null) { f.history:read(d.packet, f.items); d = f.take("data"); }
+            if (f.history:tick() != last) { ready = false; }
+        }
+        return ready;
+    });
+    for (let i = 0; i < len(friends); i++) { assert(near_enough(creatures, friends[i].items, 0.126)); }
+    assert(first < 1700 && count > 0);
+    printf("%d moving, %d of the far ones held back: %d bytes on average, %d at most, %d for a newcomer\n",
+        n_moving, n_held, tointeger(total / count), largest, first);
+    return [total / (count * 1.0), largest];
+}
+
+fn main() {
+    if (!net_test_possible()) { return 0; }
+    math_randomseed(7);
+    let host = open_host({"players": 4});
+    let friends = [join(host), join(host), join(host)];
+    let all = [host, friends[0], friends[1], friends[2]];
+    for (let i = 0; i < 3; i++) { wait_for(all, friends[i], "connect"); wait_for(all, host, "connect"); }
+
+    let calm = play(host, friends, 60, 0, 10);
+    assert(calm[1] < LIMIT, "a calm snapshot does not fit into a datagram");
+    let wild = play(host, friends, 200, 0, 10);
+    let held = play(host, friends, 200, 120, 10);
+    assert(held[1] < LIMIT, "holding back the far ones is not enough");
+    assert(held[0] < wild[0]);
+    print("ok\n");
+}

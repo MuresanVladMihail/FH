@@ -565,10 +565,13 @@ function has two spellings:
 | `io_tar_open(path)` | `io.tar.open(path)` |
 | `os_time()` | `os.time()` |
 | `json_parse(s)` | `json.parse(s)` |
+| `net_host(options)` | `net.host(options)` |
+| `net_packet_new()` | `net.packet.new()` |
 
 Both spellings call the same C function (`math.sin == math_sin` is true),
 and the tables below list the flat names. The namespaces are `math`, `io`
-(with `io.tar` for `io_tar_*`), `string`, `os` and `json`. The `gc_*`
+(with `io.tar` for `io_tar_*`), `string`, `os`, `json` and `net` (with
+`net.packet`, `net.schema` and `net.history`). The `gc_*`
 functions have no namespace, because `gc` is already a function. Language
 functions such as `print`, `len` and `type` stay global.
 
@@ -816,6 +819,153 @@ json_stringify({"a": 1}, true);
 | `gc_info()` | Returns bytes in allocated GC objects, including inline string and closure data. Excludes separate array/map buffers, cached pool blocks and native resources. |
 | `gc_pause(bool)` | Pauses (`true`) or resumes (`false`) collection, including explicit `gc()`. Allocations during a pause still count toward the next sweep. |
 | `gc_frequency(bytes)` | Sets the minimum bytes allocated between collections (default 1,000,000, accepts non-negative values). Automatic collection also waits for allocations to reach the size of the objects that survived the previous sweep. |
+
+### 2.10 Networking (`net_*`)
+
+Games for a few friends, over UDP: one program is the **host**, the others are
+**clients** that connect to it. Under it is [ENet](https://github.com/zpl-c/enet)
+(`src/enet/`), which does the connecting, repeats what must not get lost and
+notices when somebody is gone. It works over IPv4 and IPv6.
+
+Three kinds of objects:
+
+- a **session** is the connection: `net_host()` or `net_client()`;
+- a **packet** holds what is sent, packed to the bit. FH strings cannot hold
+  arbitrary bytes, so this is an object of its own;
+- a **schema** and a **history** send a list of things (creatures, players) as
+  the changes since the last time, which is what keeps a game's traffic small.
+
+Every function also has a dotted name (`net.host`, `net.packet.new`), and the
+objects have methods: `session:poll()` is `net_poll(session)`, and
+`packet:write_bits(5, 3)` is `net_packet_write_bits(packet, 5, 3)`.
+
+```
+# host.fh                                  # client.fh
+let host = net_host({"port": 45000});      let me = net_client({"address": "192.168.1.20", "port": 45000});
+let hello = net_packet_new();
+hello:write_string("welcome");
+
+while (true) {                             while (me:state() != "closed") {
+    let e = host:poll(0.1);                    let e = me:poll(0.1);
+    while (e != null) {                        while (e != null) {
+        if (e.type == "connect") {                 if (e.type == "data") {
+            host:send(e.peer, 0, hello, true);         print(e.packet:read_string() + "\n");
+        }                                          }
+        e = host:poll();                           e = me:poll();
+    }                                          }
+}                                          }
+```
+
+`examples/net/` has a chat and a small game with moving dots.
+
+**Two kinds of mistakes.** A wrong argument is yours and raises an error, which
+`pcall()` can catch. Wrong data from the network is not, and never raises one:
+reading past the end of a packet gives `0`, `false` or `""` and marks the packet
+as bad, and a snapshot that makes no sense gives `null`. An uncaught error ends
+the program, and somebody else's bytes must not be able to do that. So read
+what you expect, then look at `packet:is_bad()` once, and check every number
+before you use it as an index.
+
+Opening a session:
+
+| Function | Description |
+|---|---|
+| `net_is_supported()` | `false` when this FH was built without networking (as for the web), or when the program that runs the script switched it off. Then `net_host()` and `net_client()` raise an error; packets, schemas and histories still work. |
+| `net_host(options)` | Opens a UDP port and returns a session that others can join. `options` is a map: `port` (0 lets the system pick one, see `net_port`), `players` (how many can play, the host included; 2 to 1024, default 4), `address` (listen on this one only, e.g. `"127.0.0.1"`; default: all), `protocol` (a whole number that must be the same on both sides, default 0), `key` (a string that must be the same; it keeps strangers out, but it travels unencrypted), `timeout` (seconds of silence after which the other side counts as gone, default 10). Raises an error when the port cannot be opened, and for an option it does not know. |
+| `net_client(options)` | Starts connecting to a host and returns a session at once; `"connect"` or `"disconnect"` follows through `net_poll`. Options: `address` (a number like `"192.168.1.20"` or `"::1"`, or a name; looking up a name can take a moment), `port`, and `protocol`, `key`, `timeout` as above. |
+| `net_local_addresses()` | The addresses of this machine that others on the same network can connect to, as an array of strings, IPv4 first. |
+
+Using a session (`peer` is a number: on a host the friends are 1, 2, 3, ...; for
+a client the host is 0):
+
+| Function | Description |
+|---|---|
+| `net_poll(session[, wait])` | The next thing that happened, as a map, or `null` when there is nothing more for now. Call it in a loop until it says `null`. With `wait` (seconds, up to 10) it stays that long for something to happen, which is how a program without a frame loop avoids spinning. It also sends what is waiting. |
+| `net_send(session, peer, channel, packet[, reliable])` | Sends the packet's contents to one peer. `channel` is 0 to 7; each has its own order. A `reliable` packet is repeated until it arrives, and arrives in the order sent. Without it (the default) the packet is sent once: it may get lost, and one that arrives after a newer one of its channel is dropped. Returns `false` when that peer is not there. The packet can be used again. Up to 1204 bytes travel in one piece, which is what an unreliable packet should stay under. |
+| `net_broadcast(session, channel, packet[, reliable])` | The same to every peer. Returns how many. |
+| `net_flush(session)` | Sends what is waiting now, without waiting for the next `net_poll`. |
+| `net_disconnect(session, peer[, code])` | Sends a peer away, after what was sent to it before has arrived. `code` (0 to 255) is yours; the peer gets it with its `"disconnect"`. A client that disconnects peer 0 leaves. Returns `false` when that peer is not there. |
+| `net_close(session[, code[, wait]])` | Says goodbye to everybody and closes the port. With `wait` (seconds, up to 10) it first stays until what was sent has arrived, or that long. A session nobody holds any more is closed by the garbage collector, with code 0. |
+| `net_state(session)` | `"connecting"` (a client before `"connect"`), `"open"` or `"closed"`. |
+| `net_id(session)` | Your own number: 0 for a host, 1 and up for a client once it is connected, `null` before. |
+| `net_port(session)` | The UDP port the session uses. |
+| `net_peers(session)` | The numbers of the peers that are connected, as an array. |
+| `net_stats(session, peer)` | A map with `ping` and `jitter` (the round trip and how much it varies, in ms), `loss` (the share of reliable packets that had to be repeated lately, 0 to 1), `sent` and `received` (bytes) and `address`. `null` when that peer is not there. |
+| `net_simulate(session, options)` | A bad network, for tests. `delay` and `jitter` (ms) hold back what arrives here; `loss` (0 to 1) drops that share of what arrives and of what is sent. An empty map switches it off. |
+
+What `net_poll` returns:
+
+| `type` | Other fields | Meaning |
+|---|---|---|
+| `"connect"` | `peer` | That peer is there and may be sent to. A host only hears of peers with the right `protocol` and `key`. |
+| `"data"` | `peer`, `channel`, `packet` | A packet arrived. Read it with the functions below. |
+| `"disconnect"` | `peer`, `reason`, `code` | That peer is gone. There is exactly one of these for every `"connect"`, and one for a client that never got in. |
+
+`reason` is `"closed"` (the other side left or sent you away, and `code` is what
+it gave), `"timeout"` (silence), `"no_answer"` (a client could not reach a
+host), `"protocol"`, `"key"` or `"full"` (a client was refused), or `"local"`
+(you called `net_disconnect`).
+
+Packets:
+
+| Function | Description |
+|---|---|
+| `net_packet_new()` | An empty packet. It grows as needed, up to 256 KB. |
+| `net_packet_write_bits(packet, value, bits)` | Appends a whole number from 0 up, in `bits` bits (1 to 32). A value that does not fit is an error. |
+| `net_packet_write_bool(packet, value)` | One bit. |
+| `net_packet_write_number(packet, value, bits[, steps[, min]])` | A number in `bits` bits, with `steps` steps per unit (default 1), counted from `min` (default 0): `write_number(x, 14, 4)` keeps a quarter of a pixel and reaches 4095.75. The value is rounded to the nearest step and clamped to what fits. |
+| `net_packet_write_float(packet, value)` | A 32-bit float, for when you do not know the range. |
+| `net_packet_write_string(packet, s)` | A string of up to 65535 bytes, with its length. |
+| `net_packet_read_bits(packet, bits)` | Reads back what `write_bits` wrote, as an integer. |
+| `net_packet_read_bool(packet)` | One bit. |
+| `net_packet_read_number(packet, bits[, steps[, min]])` | The number, with the same `bits`, `steps` and `min` as it was written. An integer when `steps` is 1. |
+| `net_packet_read_float(packet)` | A 32-bit float. Infinity and NaN read as 0 and mark the packet as bad. |
+| `net_packet_read_string(packet)` | A string. It may contain anything, so do not use it as a file name or print it to a terminal unchecked. |
+| `net_packet_is_bad(packet)` | `true` after a read went past the end or made no sense. From then on every read gives `0`, `false` or `""` (for `read_number`: its lowest value). |
+| `net_packet_size(packet)` | The size in bytes. |
+| `net_packet_reset(packet)` | Empties the packet, to write it again. |
+
+Reading starts at the beginning, whatever was written since; a packet from
+`net_poll` is read once, front to back.
+
+Snapshots, for lists of things that change a little all the time:
+
+| Function | Description |
+|---|---|
+| `net_schema_new(fields)` | Describes one kind of thing. `fields` is an array of `[name, bits, steps, small, min]`: `name` is the key in your maps, `bits`, `steps` and `min` are as for `write_number`, and `small` (default 0) is a number of bits in which a small change is sent instead of the whole value. Only the name and the bits are needed. The first field is the **id**: a whole number in 1 to 16 bits, different for every thing in a list. Up to 32 fields. |
+| `net_history_new(schema)` | Remembers the last 32 snapshots of one list, to send and to read changes only. A host needs one for each peer and list; a client needs one for each list. |
+| `net_history_write(history, packet, list, tick, confirmed[, hold])` | Appends a snapshot of `list` to the packet. `list` is an array of maps, or a map whose values are the maps; each must have a number for every field (a field found through `setproto()` counts). `tick` is a whole number from 1 up that grows with every snapshot. `confirmed` is the tick the other side said it has (its `net_history_tick`): only what changed since then is written, and with 0, or a tick that is no longer remembered, everything. `hold` is an array of ids to leave as the other side knows them this time, for when a packet would get too big: they are caught up later. |
+| `net_history_read(history, packet, items)` | Reads a snapshot and brings `items` up to date. `items` is a map from id to map; maps that are there are changed in place, new ones are added, and those that are gone are removed. Returns `{tick, added, removed}` (the last two are arrays of ids), or `null` when the snapshot cannot be used: it was damaged, older than the last one, or built on one that never arrived. What follows it in the packet can still be read. |
+| `net_history_tick(history)` | What to tell the sender: the tick of the newest snapshot read, or 0 when a complete one is needed (at the start, and after one that could not be used). |
+
+```
+let fields = net_schema_new([["id", 8], ["x", 14, 4, 6], ["y", 14, 4, 6], ["hp", 7]]);
+
+# host, 20 times per second, for each friend:
+out:reset();
+friend.history:write(out, world.creatures, tick, friend.confirmed);
+host:send(friend.peer, 2, out);
+
+# client, for each "data" on that channel:
+let news = history:read(e.packet, creatures);      # creatures[id] is {id, x, y, hp}
+# ... and now and then, so the host knows what to build on:
+out:reset();
+out:write_bits(history:tick(), 32);
+me:send(0, 1, out);
+```
+
+A lost snapshot needs no repeating: the next one is built on the last one that
+did arrive. A thing that did not change costs one bit.
+
+**For programs that embed FH** (see `src/fh.h`): build with `-DFH_NO_NET`, or
+`make NET=0`, to leave networking out, or call `fh_set_net_enabled(prog, false)`
+to switch it off for one program. In a game loop, call `fh_net_service()` once
+per frame so that connections stay alive while a script is busy.
+
+**What it does not do.** Nothing is encrypted, and a host does not check who a
+client is beyond the `key`. It does not get through home routers by itself: over
+the internet the host's router has to forward the port, or both sides use a
+private network. One thread only.
 
 ---
 

@@ -82,6 +82,24 @@
       "parse": "json_parse",
       "stringify": "json_stringify"
     },
+    "net": {
+      "broadcast": "net_broadcast",
+      "client": "net_client",
+      "close": "net_close",
+      "disconnect": "net_disconnect",
+      "flush": "net_flush",
+      "host": "net_host",
+      "id": "net_id",
+      "is_supported": "net_is_supported",
+      "local_addresses": "net_local_addresses",
+      "peers": "net_peers",
+      "poll": "net_poll",
+      "port": "net_port",
+      "send": "net_send",
+      "simulate": "net_simulate",
+      "state": "net_state",
+      "stats": "net_stats"
+    },
     "io.tar": {
       "close": "io_tar_close",
       "list": "io_tar_list",
@@ -90,6 +108,31 @@
       "write_data": "io_tar_write_data",
       "write_finalize": "io_tar_write_finalize",
       "write_header": "io_tar_write_header"
+    },
+    "net.packet": {
+      "is_bad": "net_packet_is_bad",
+      "new": "net_packet_new",
+      "read_bits": "net_packet_read_bits",
+      "read_bool": "net_packet_read_bool",
+      "read_float": "net_packet_read_float",
+      "read_number": "net_packet_read_number",
+      "read_string": "net_packet_read_string",
+      "reset": "net_packet_reset",
+      "size": "net_packet_size",
+      "write_bits": "net_packet_write_bits",
+      "write_bool": "net_packet_write_bool",
+      "write_float": "net_packet_write_float",
+      "write_number": "net_packet_write_number",
+      "write_string": "net_packet_write_string"
+    },
+    "net.schema": {
+      "new": "net_schema_new"
+    },
+    "net.history": {
+      "new": "net_history_new",
+      "read": "net_history_read",
+      "tick": "net_history_tick",
+      "write": "net_history_write"
     }
   },
   "functions": {
@@ -879,6 +922,426 @@
         "math.tanh(x)"
       ]
     },
+    "net_broadcast": {
+      "category": "net",
+      "signatures": [
+        "net_broadcast(session, channel, packet[, reliable])"
+      ],
+      "doc": "The same to every peer. Returns how many.",
+      "doc_html": "The same to every peer. Returns how many.",
+      "namespaced": "net.broadcast",
+      "namespaced_signatures": [
+        "net.broadcast(session, channel, packet[, reliable])"
+      ]
+    },
+    "net_client": {
+      "category": "net",
+      "signatures": [
+        "net_client(options)"
+      ],
+      "doc": "Starts connecting to a host and returns a session at once; `\"connect\"` or `\"disconnect\"` follows through `net_poll`. Options: `address` (a number like `\"192.168.1.20\"` or `\"::1\"`, or a name; looking up a name can take a moment), `port`, and `protocol`, `key`, `timeout` as above.",
+      "doc_html": "Starts connecting to a host and returns a session at once; <code>\"connect\"</code> or <code>\"disconnect\"</code> follows through <code>net_poll</code>. Options: <code>address</code> (a number like <code>\"192.168.1.20\"</code> or <code>\"::1\"</code>, or a name; looking up a name can take a moment), <code>port</code>, and <code>protocol</code>, <code>key</code>, <code>timeout</code> as above.",
+      "namespaced": "net.client",
+      "namespaced_signatures": [
+        "net.client(options)"
+      ]
+    },
+    "net_close": {
+      "category": "net",
+      "signatures": [
+        "net_close(session[, code[, wait]])"
+      ],
+      "doc": "Says goodbye to everybody and closes the port. With `wait` (seconds, up to 10) it first stays until what was sent has arrived, or that long. A session nobody holds any more is closed by the garbage collector, with code 0.",
+      "doc_html": "Says goodbye to everybody and closes the port. With <code>wait</code> (seconds, up to 10) it first stays until what was sent has arrived, or that long. A session nobody holds any more is closed by the garbage collector, with code 0.",
+      "namespaced": "net.close",
+      "namespaced_signatures": [
+        "net.close(session[, code[, wait]])"
+      ]
+    },
+    "net_disconnect": {
+      "category": "net",
+      "signatures": [
+        "net_disconnect(session, peer[, code])"
+      ],
+      "doc": "Sends a peer away, after what was sent to it before has arrived. `code` (0 to 255) is yours; the peer gets it with its `\"disconnect\"`. A client that disconnects peer 0 leaves. Returns `false` when that peer is not there.",
+      "doc_html": "Sends a peer away, after what was sent to it before has arrived. <code>code</code> (0 to 255) is yours; the peer gets it with its <code>\"disconnect\"</code>. A client that disconnects peer 0 leaves. Returns <code>false</code> when that peer is not there.",
+      "namespaced": "net.disconnect",
+      "namespaced_signatures": [
+        "net.disconnect(session, peer[, code])"
+      ]
+    },
+    "net_flush": {
+      "category": "net",
+      "signatures": [
+        "net_flush(session)"
+      ],
+      "doc": "Sends what is waiting now, without waiting for the next `net_poll`.",
+      "doc_html": "Sends what is waiting now, without waiting for the next <code>net_poll</code>.",
+      "namespaced": "net.flush",
+      "namespaced_signatures": [
+        "net.flush(session)"
+      ]
+    },
+    "net_history_new": {
+      "category": "net",
+      "signatures": [
+        "net_history_new(schema)"
+      ],
+      "doc": "Remembers the last 32 snapshots of one list, to send and to read changes only. A host needs one for each peer and list; a client needs one for each list.",
+      "doc_html": "Remembers the last 32 snapshots of one list, to send and to read changes only. A host needs one for each peer and list; a client needs one for each list.",
+      "namespaced": "net.history.new",
+      "namespaced_signatures": [
+        "net.history.new(schema)"
+      ]
+    },
+    "net_history_read": {
+      "category": "net",
+      "signatures": [
+        "net_history_read(history, packet, items)"
+      ],
+      "doc": "Reads a snapshot and brings `items` up to date. `items` is a map from id to map; maps that are there are changed in place, new ones are added, and those that are gone are removed. Returns `{tick, added, removed}` (the last two are arrays of ids), or `null` when the snapshot cannot be used: it was damaged, older than the last one, or built on one that never arrived. What follows it in the packet can still be read.",
+      "doc_html": "Reads a snapshot and brings <code>items</code> up to date. <code>items</code> is a map from id to map; maps that are there are changed in place, new ones are added, and those that are gone are removed. Returns <code>{tick, added, removed}</code> (the last two are arrays of ids), or <code>null</code> when the snapshot cannot be used: it was damaged, older than the last one, or built on one that never arrived. What follows it in the packet can still be read.",
+      "namespaced": "net.history.read",
+      "namespaced_signatures": [
+        "net.history.read(history, packet, items)"
+      ]
+    },
+    "net_history_tick": {
+      "category": "net",
+      "signatures": [
+        "net_history_tick(history)"
+      ],
+      "doc": "What to tell the sender: the tick of the newest snapshot read, or 0 when a complete one is needed (at the start, and after one that could not be used).",
+      "doc_html": "What to tell the sender: the tick of the newest snapshot read, or 0 when a complete one is needed (at the start, and after one that could not be used).",
+      "namespaced": "net.history.tick",
+      "namespaced_signatures": [
+        "net.history.tick(history)"
+      ]
+    },
+    "net_history_write": {
+      "category": "net",
+      "signatures": [
+        "net_history_write(history, packet, list, tick, confirmed[, hold])"
+      ],
+      "doc": "Appends a snapshot of `list` to the packet. `list` is an array of maps, or a map whose values are the maps; each must have a number for every field (a field found through `setproto()` counts). `tick` is a whole number from 1 up that grows with every snapshot. `confirmed` is the tick the other side said it has (its `net_history_tick`): only what changed since then is written, and with 0, or a tick that is no longer remembered, everything. `hold` is an array of ids to leave as the other side knows them this time, for when a packet would get too big: they are caught up later.",
+      "doc_html": "Appends a snapshot of <code>list</code> to the packet. <code>list</code> is an array of maps, or a map whose values are the maps; each must have a number for every field (a field found through <code>setproto()</code> counts). <code>tick</code> is a whole number from 1 up that grows with every snapshot. <code>confirmed</code> is the tick the other side said it has (its <code>net_history_tick</code>): only what changed since then is written, and with 0, or a tick that is no longer remembered, everything. <code>hold</code> is an array of ids to leave as the other side knows them this time, for when a packet would get too big: they are caught up later.",
+      "namespaced": "net.history.write",
+      "namespaced_signatures": [
+        "net.history.write(history, packet, list, tick, confirmed[, hold])"
+      ]
+    },
+    "net_host": {
+      "category": "net",
+      "signatures": [
+        "net_host(options)"
+      ],
+      "doc": "Opens a UDP port and returns a session that others can join. `options` is a map: `port` (0 lets the system pick one, see `net_port`), `players` (how many can play, the host included; 2 to 1024, default 4), `address` (listen on this one only, e.g. `\"127.0.0.1\"`; default: all), `protocol` (a whole number that must be the same on both sides, default 0), `key` (a string that must be the same; it keeps strangers out, but it travels unencrypted), `timeout` (seconds of silence after which the other side counts as gone, default 10). Raises an error when the port cannot be opened, and for an option it does not know.",
+      "doc_html": "Opens a UDP port and returns a session that others can join. <code>options</code> is a map: <code>port</code> (0 lets the system pick one, see <code>net_port</code>), <code>players</code> (how many can play, the host included; 2 to 1024, default 4), <code>address</code> (listen on this one only, e.g. <code>\"127.0.0.1\"</code>; default: all), <code>protocol</code> (a whole number that must be the same on both sides, default 0), <code>key</code> (a string that must be the same; it keeps strangers out, but it travels unencrypted), <code>timeout</code> (seconds of silence after which the other side counts as gone, default 10). Raises an error when the port cannot be opened, and for an option it does not know.",
+      "namespaced": "net.host",
+      "namespaced_signatures": [
+        "net.host(options)"
+      ]
+    },
+    "net_id": {
+      "category": "net",
+      "signatures": [
+        "net_id(session)"
+      ],
+      "doc": "Your own number: 0 for a host, 1 and up for a client once it is connected, `null` before.",
+      "doc_html": "Your own number: 0 for a host, 1 and up for a client once it is connected, <code>null</code> before.",
+      "namespaced": "net.id",
+      "namespaced_signatures": [
+        "net.id(session)"
+      ]
+    },
+    "net_is_supported": {
+      "category": "net",
+      "signatures": [
+        "net_is_supported()"
+      ],
+      "doc": "`false` when this FH was built without networking (as for the web), or when the program that runs the script switched it off. Then `net_host()` and `net_client()` raise an error; packets, schemas and histories still work.",
+      "doc_html": "<code>false</code> when this FH was built without networking (as for the web), or when the program that runs the script switched it off. Then <code>net_host()</code> and <code>net_client()</code> raise an error; packets, schemas and histories still work.",
+      "namespaced": "net.is_supported",
+      "namespaced_signatures": [
+        "net.is_supported()"
+      ]
+    },
+    "net_local_addresses": {
+      "category": "net",
+      "signatures": [
+        "net_local_addresses()"
+      ],
+      "doc": "The addresses of this machine that others on the same network can connect to, as an array of strings, IPv4 first.",
+      "doc_html": "The addresses of this machine that others on the same network can connect to, as an array of strings, IPv4 first.",
+      "namespaced": "net.local_addresses",
+      "namespaced_signatures": [
+        "net.local_addresses()"
+      ]
+    },
+    "net_packet_is_bad": {
+      "category": "net",
+      "signatures": [
+        "net_packet_is_bad(packet)"
+      ],
+      "doc": "`true` after a read went past the end or made no sense. From then on every read gives `0`, `false` or `\"\"` (for `read_number`: its lowest value).",
+      "doc_html": "<code>true</code> after a read went past the end or made no sense. From then on every read gives <code>0</code>, <code>false</code> or <code>\"\"</code> (for <code>read_number</code>: its lowest value).",
+      "namespaced": "net.packet.is_bad",
+      "namespaced_signatures": [
+        "net.packet.is_bad(packet)"
+      ]
+    },
+    "net_packet_new": {
+      "category": "net",
+      "signatures": [
+        "net_packet_new()"
+      ],
+      "doc": "An empty packet. It grows as needed, up to 256 KB.",
+      "doc_html": "An empty packet. It grows as needed, up to 256 KB.",
+      "namespaced": "net.packet.new",
+      "namespaced_signatures": [
+        "net.packet.new()"
+      ]
+    },
+    "net_packet_read_bits": {
+      "category": "net",
+      "signatures": [
+        "net_packet_read_bits(packet, bits)"
+      ],
+      "doc": "Reads back what `write_bits` wrote, as an integer.",
+      "doc_html": "Reads back what <code>write_bits</code> wrote, as an integer.",
+      "namespaced": "net.packet.read_bits",
+      "namespaced_signatures": [
+        "net.packet.read_bits(packet, bits)"
+      ]
+    },
+    "net_packet_read_bool": {
+      "category": "net",
+      "signatures": [
+        "net_packet_read_bool(packet)"
+      ],
+      "doc": "One bit.",
+      "doc_html": "One bit.",
+      "namespaced": "net.packet.read_bool",
+      "namespaced_signatures": [
+        "net.packet.read_bool(packet)"
+      ]
+    },
+    "net_packet_read_float": {
+      "category": "net",
+      "signatures": [
+        "net_packet_read_float(packet)"
+      ],
+      "doc": "A 32-bit float. Infinity and NaN read as 0 and mark the packet as bad.",
+      "doc_html": "A 32-bit float. Infinity and NaN read as 0 and mark the packet as bad.",
+      "namespaced": "net.packet.read_float",
+      "namespaced_signatures": [
+        "net.packet.read_float(packet)"
+      ]
+    },
+    "net_packet_read_number": {
+      "category": "net",
+      "signatures": [
+        "net_packet_read_number(packet, bits[, steps[, min]])"
+      ],
+      "doc": "The number, with the same `bits`, `steps` and `min` as it was written. An integer when `steps` is 1.",
+      "doc_html": "The number, with the same <code>bits</code>, <code>steps</code> and <code>min</code> as it was written. An integer when <code>steps</code> is 1.",
+      "namespaced": "net.packet.read_number",
+      "namespaced_signatures": [
+        "net.packet.read_number(packet, bits[, steps[, min]])"
+      ]
+    },
+    "net_packet_read_string": {
+      "category": "net",
+      "signatures": [
+        "net_packet_read_string(packet)"
+      ],
+      "doc": "A string. It may contain anything, so do not use it as a file name or print it to a terminal unchecked.",
+      "doc_html": "A string. It may contain anything, so do not use it as a file name or print it to a terminal unchecked.",
+      "namespaced": "net.packet.read_string",
+      "namespaced_signatures": [
+        "net.packet.read_string(packet)"
+      ]
+    },
+    "net_packet_reset": {
+      "category": "net",
+      "signatures": [
+        "net_packet_reset(packet)"
+      ],
+      "doc": "Empties the packet, to write it again.",
+      "doc_html": "Empties the packet, to write it again.",
+      "namespaced": "net.packet.reset",
+      "namespaced_signatures": [
+        "net.packet.reset(packet)"
+      ]
+    },
+    "net_packet_size": {
+      "category": "net",
+      "signatures": [
+        "net_packet_size(packet)"
+      ],
+      "doc": "The size in bytes.",
+      "doc_html": "The size in bytes.",
+      "namespaced": "net.packet.size",
+      "namespaced_signatures": [
+        "net.packet.size(packet)"
+      ]
+    },
+    "net_packet_write_bits": {
+      "category": "net",
+      "signatures": [
+        "net_packet_write_bits(packet, value, bits)"
+      ],
+      "doc": "Appends a whole number from 0 up, in `bits` bits (1 to 32). A value that does not fit is an error.",
+      "doc_html": "Appends a whole number from 0 up, in <code>bits</code> bits (1 to 32). A value that does not fit is an error.",
+      "namespaced": "net.packet.write_bits",
+      "namespaced_signatures": [
+        "net.packet.write_bits(packet, value, bits)"
+      ]
+    },
+    "net_packet_write_bool": {
+      "category": "net",
+      "signatures": [
+        "net_packet_write_bool(packet, value)"
+      ],
+      "doc": "One bit.",
+      "doc_html": "One bit.",
+      "namespaced": "net.packet.write_bool",
+      "namespaced_signatures": [
+        "net.packet.write_bool(packet, value)"
+      ]
+    },
+    "net_packet_write_float": {
+      "category": "net",
+      "signatures": [
+        "net_packet_write_float(packet, value)"
+      ],
+      "doc": "A 32-bit float, for when you do not know the range.",
+      "doc_html": "A 32-bit float, for when you do not know the range.",
+      "namespaced": "net.packet.write_float",
+      "namespaced_signatures": [
+        "net.packet.write_float(packet, value)"
+      ]
+    },
+    "net_packet_write_number": {
+      "category": "net",
+      "signatures": [
+        "net_packet_write_number(packet, value, bits[, steps[, min]])"
+      ],
+      "doc": "A number in `bits` bits, with `steps` steps per unit (default 1), counted from `min` (default 0): `write_number(x, 14, 4)` keeps a quarter of a pixel and reaches 4095.75. The value is rounded to the nearest step and clamped to what fits.",
+      "doc_html": "A number in <code>bits</code> bits, with <code>steps</code> steps per unit (default 1), counted from <code>min</code> (default 0): <code>write_number(x, 14, 4)</code> keeps a quarter of a pixel and reaches 4095.75. The value is rounded to the nearest step and clamped to what fits.",
+      "namespaced": "net.packet.write_number",
+      "namespaced_signatures": [
+        "net.packet.write_number(packet, value, bits[, steps[, min]])"
+      ]
+    },
+    "net_packet_write_string": {
+      "category": "net",
+      "signatures": [
+        "net_packet_write_string(packet, s)"
+      ],
+      "doc": "A string of up to 65535 bytes, with its length.",
+      "doc_html": "A string of up to 65535 bytes, with its length.",
+      "namespaced": "net.packet.write_string",
+      "namespaced_signatures": [
+        "net.packet.write_string(packet, s)"
+      ]
+    },
+    "net_peers": {
+      "category": "net",
+      "signatures": [
+        "net_peers(session)"
+      ],
+      "doc": "The numbers of the peers that are connected, as an array.",
+      "doc_html": "The numbers of the peers that are connected, as an array.",
+      "namespaced": "net.peers",
+      "namespaced_signatures": [
+        "net.peers(session)"
+      ]
+    },
+    "net_poll": {
+      "category": "net",
+      "signatures": [
+        "net_poll(session[, wait])"
+      ],
+      "doc": "The next thing that happened, as a map, or `null` when there is nothing more for now. Call it in a loop until it says `null`. With `wait` (seconds, up to 10) it stays that long for something to happen, which is how a program without a frame loop avoids spinning. It also sends what is waiting.",
+      "doc_html": "The next thing that happened, as a map, or <code>null</code> when there is nothing more for now. Call it in a loop until it says <code>null</code>. With <code>wait</code> (seconds, up to 10) it stays that long for something to happen, which is how a program without a frame loop avoids spinning. It also sends what is waiting.",
+      "namespaced": "net.poll",
+      "namespaced_signatures": [
+        "net.poll(session[, wait])"
+      ]
+    },
+    "net_port": {
+      "category": "net",
+      "signatures": [
+        "net_port(session)"
+      ],
+      "doc": "The UDP port the session uses.",
+      "doc_html": "The UDP port the session uses.",
+      "namespaced": "net.port",
+      "namespaced_signatures": [
+        "net.port(session)"
+      ]
+    },
+    "net_schema_new": {
+      "category": "net",
+      "signatures": [
+        "net_schema_new(fields)"
+      ],
+      "doc": "Describes one kind of thing. `fields` is an array of `[name, bits, steps, small, min]`: `name` is the key in your maps, `bits`, `steps` and `min` are as for `write_number`, and `small` (default 0) is a number of bits in which a small change is sent instead of the whole value. Only the name and the bits are needed. The first field is the **id**: a whole number in 1 to 16 bits, different for every thing in a list. Up to 32 fields.",
+      "doc_html": "Describes one kind of thing. <code>fields</code> is an array of <code>[name, bits, steps, small, min]</code>: <code>name</code> is the key in your maps, <code>bits</code>, <code>steps</code> and <code>min</code> are as for <code>write_number</code>, and <code>small</code> (default 0) is a number of bits in which a small change is sent instead of the whole value. Only the name and the bits are needed. The first field is the <b>id</b>: a whole number in 1 to 16 bits, different for every thing in a list. Up to 32 fields.",
+      "namespaced": "net.schema.new",
+      "namespaced_signatures": [
+        "net.schema.new(fields)"
+      ]
+    },
+    "net_send": {
+      "category": "net",
+      "signatures": [
+        "net_send(session, peer, channel, packet[, reliable])"
+      ],
+      "doc": "Sends the packet's contents to one peer. `channel` is 0 to 7; each has its own order. A `reliable` packet is repeated until it arrives, and arrives in the order sent. Without it (the default) the packet is sent once: it may get lost, and one that arrives after a newer one of its channel is dropped. Returns `false` when that peer is not there. The packet can be used again. Up to 1204 bytes travel in one piece, which is what an unreliable packet should stay under.",
+      "doc_html": "Sends the packet's contents to one peer. <code>channel</code> is 0 to 7; each has its own order. A <code>reliable</code> packet is repeated until it arrives, and arrives in the order sent. Without it (the default) the packet is sent once: it may get lost, and one that arrives after a newer one of its channel is dropped. Returns <code>false</code> when that peer is not there. The packet can be used again. Up to 1204 bytes travel in one piece, which is what an unreliable packet should stay under.",
+      "namespaced": "net.send",
+      "namespaced_signatures": [
+        "net.send(session, peer, channel, packet[, reliable])"
+      ]
+    },
+    "net_simulate": {
+      "category": "net",
+      "signatures": [
+        "net_simulate(session, options)"
+      ],
+      "doc": "A bad network, for tests. `delay` and `jitter` (ms) hold back what arrives here; `loss` (0 to 1) drops that share of what arrives and of what is sent. An empty map switches it off.",
+      "doc_html": "A bad network, for tests. <code>delay</code> and <code>jitter</code> (ms) hold back what arrives here; <code>loss</code> (0 to 1) drops that share of what arrives and of what is sent. An empty map switches it off.",
+      "namespaced": "net.simulate",
+      "namespaced_signatures": [
+        "net.simulate(session, options)"
+      ]
+    },
+    "net_state": {
+      "category": "net",
+      "signatures": [
+        "net_state(session)"
+      ],
+      "doc": "`\"connecting\"` (a client before `\"connect\"`), `\"open\"` or `\"closed\"`.",
+      "doc_html": "<code>\"connecting\"</code> (a client before <code>\"connect\"</code>), <code>\"open\"</code> or <code>\"closed\"</code>.",
+      "namespaced": "net.state",
+      "namespaced_signatures": [
+        "net.state(session)"
+      ]
+    },
+    "net_stats": {
+      "category": "net",
+      "signatures": [
+        "net_stats(session, peer)"
+      ],
+      "doc": "A map with `ping` and `jitter` (the round trip and how much it varies, in ms), `loss` (the share of reliable packets that had to be repeated lately, 0 to 1), `sent` and `received` (bytes) and `address`. `null` when that peer is not there.",
+      "doc_html": "A map with <code>ping</code> and <code>jitter</code> (the round trip and how much it varies, in ms), <code>loss</code> (the share of reliable packets that had to be repeated lately, 0 to 1), <code>sent</code> and <code>received</code> (bytes) and <code>address</code>. <code>null</code> when that peer is not there.",
+      "namespaced": "net.stats",
+      "namespaced_signatures": [
+        "net.stats(session, peer)"
+      ]
+    },
     "next_key": {
       "category": "core",
       "signatures": [
@@ -904,8 +1367,8 @@
       "signatures": [
         "os_command(cmd)"
       ],
-      "doc": "Runs `cmd` through the system shell; returns `true` if it exited with status 0.",
-      "doc_html": "Runs <code>cmd</code> through the system shell; returns <code>true</code> if it exited with status 0.",
+      "doc": "Runs `cmd` through the system shell; returns `true` if it exited with status 0. On iOS, where an app may not start other programs, it runs nothing and returns `false`.",
+      "doc_html": "Runs <code>cmd</code> through the system shell; returns <code>true</code> if it exited with status 0. On iOS, where an app may not start other programs, it runs nothing and returns <code>false</code>.",
       "namespaced": "os.command",
       "namespaced_signatures": [
         "os.command(cmd)"
@@ -928,8 +1391,8 @@
       "signatures": [
         "os_getOS()"
       ],
-      "doc": "Returns the host OS name: `\"linux\"`, `\"macOS\"`, `\"windows\"` or `\"bsd\"`.",
-      "doc_html": "Returns the host OS name: <code>\"linux\"</code>, <code>\"macOS\"</code>, <code>\"windows\"</code> or <code>\"bsd\"</code>.",
+      "doc": "Returns the host OS name: `\"linux\"`, `\"macOS\"`, `\"iOS\"`, `\"windows\"` or `\"bsd\"`.",
+      "doc_html": "Returns the host OS name: <code>\"linux\"</code>, <code>\"macOS\"</code>, <code>\"iOS\"</code>, <code>\"windows\"</code> or <code>\"bsd\"</code>.",
       "namespaced": "os.getOS",
       "namespaced_signatures": [
         "os.getOS()"
