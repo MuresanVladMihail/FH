@@ -182,7 +182,8 @@ key up in `methods`.
 - A host goes on using a program after an error, compiling chunk after chunk
   into it (CLove: config.fh, then main.fh). So a chunk that fails to compile
   takes back the functions and global variables it declared (`undeclare()`
-  in `fh_compile()`): left behind, they broke the chunks after it.
+  in `fh_compile()`), and `<globals>` (`prog->globals_init`) is cleared once
+  it has run, failed or not: either left behind broke the chunks after it.
 - A C function that calls back into the script runs with a **C-call frame**
   (`closure == NULL`) on top. Anything deriving a register window from
   `frame->closure` has to handle that; `stack_top` is the bound that is right

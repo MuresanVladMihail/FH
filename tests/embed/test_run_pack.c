@@ -19,6 +19,8 @@
  *    code was never compiled could be called, and crashed the host, and the
  *    corrected chunk could not be compiled again; and a std namespace that
  *    one of them was named after was gone;
+ *  - a chunk whose global initializer failed when it ran made every chunk
+ *    compiled after it run it again, and fail with its error;
  *  - functions nested more than 512 deep left the compiler with dangling
  *    pointers.
  *
@@ -211,6 +213,21 @@ static void failed_compile_undeclares(void) {
     fh_deinit(prog);
 }
 
+/* <globals>, which runs a chunk's initializers, was left in the program when
+ * it failed, and every later chunk ran it again: in CLove, a config.fh whose
+ * initializer failed made main.fh fail with its error. */
+static void failed_initializer_runs_once(void) {
+    struct fh_program *prog = fh_new_program();
+    check(prog != NULL, "fh_new_program()");
+    if (!prog)
+        return;
+    check(compile_string(prog, "let x = 1 + {};\n") < 0, "an initializer that fails");
+    check(compile_string(prog, "fn g() { return 1; }\n") == 0,
+          "a chunk after it, with no global variables, compiles");
+    check(compile_string(prog, "fn h() { return 2; }\n") == 0, "and so does the next");
+    fh_deinit(prog);
+}
+
 /* A function, with no parameters, that returns value. */
 static struct fh_p_expr *returning(struct fh_ast *ast, struct fh_src_loc loc,
                                    struct fh_p_expr *value) {
@@ -301,6 +318,9 @@ int main(int argc, char **argv) {
 
     fh_init();
     failed_compile_undeclares();
+
+    fh_init();
+    failed_initializer_runs_once();
 
     fh_init();
     deeply_nested_funcs();

@@ -505,9 +505,11 @@ int fh_compile_function_body(struct fh_program *prog, struct fh_input *in, const
      * fh_get_error() renders the traceback from. */
     if (prog->globals_init) {
         const int r = fh_call_vm_function(&prog->vm, prog->globals_init, NULL, 0, NULL);
+        // Whatever happened. Left there after an initializer failed, it ran
+        // again, and failed again, after every later chunk.
+        prog->globals_init = NULL;
         if (r < 0)
             return -1;
-        prog->globals_init = NULL;
     }
 
     return 0;
