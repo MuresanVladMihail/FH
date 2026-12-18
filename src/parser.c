@@ -1194,7 +1194,7 @@ static struct fh_p_expr *parse_for_clause(struct fh_parser *p, uint32_t stop, bo
         return NULL;
     if (!tok_is_punct(&tok, stop)) {
         unget_token(p, &tok);
-        char stop_chars[2] = {(char) stop, '\0'};
+        char stop_chars[2] = {(char)stop, '\0'};
         return parse_expr(p, true, stop_chars);
     }
     struct fh_p_expr *expr = new_expr(p, tok.loc, empty_is_true ? EXPR_BOOL : EXPR_NONE, 0);

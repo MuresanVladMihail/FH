@@ -1760,16 +1760,16 @@ static int fn_string_substr(struct fh_program *prog, struct fh_value *ret, struc
     if (fh_arg_int32(prog, &args[2], "string_substr()", 2, &len32) < 0) return -1;
 
     const int start = (int) start32;
-    int len = (int) len32;
+    int len = (int)len32;
     if (len < 0 || start < 0)
         return fh_set_error(prog, "cannot have a negative start or length");
-    const int str_len = (int) strlen(str);
+    const int str_len = (int)strlen(str);
     if (start > str_len)
         return fh_set_error(prog, "start index out of bounds");
     // a length past the end means "to the end": never copy beyond the string
     if (len > str_len - start)
         len = str_len - start;
-    char *ret_str = substr(str, (size_t) start, (size_t) len);
+    char *ret_str = substr(str, (size_t)start, (size_t)len);
     if (!ret_str)
         return fh_set_error(prog, "string_substr(): out of memory");
     *ret = fh_new_string(prog, ret_str);
