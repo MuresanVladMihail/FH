@@ -212,12 +212,34 @@ static void add_printed(size_t *len, int printed, size_t size) {
         *len = size - 1;
 }
 
-/* The error and its traceback are put together in a buffer this big, then cut
- * to fit last_error_msg. */
-#define ERROR_TEXT_SIZE 2048
+/* Room kept for the line that says how many frames were left out. */
+#define LEFT_OUT_LINE_SIZE 48
+
+/* The traceback's frames, oldest first, into buf. When they do not all fit,
+ * the newest are kept -- the error is in the last one -- after a line that
+ * says how many came before them. Returns the length written. */
+static size_t traceback_frames(struct fh_program *prog, char *buf, size_t size) {
+    const int count = call_frame_stack_size(&prog->vm.call_stack);
+    size_t needed = LEFT_OUT_LINE_SIZE;
+    int first = count;
+    while (first > 0) {
+        const int line = traceback_line(prog, NULL, 0, first - 1, count);
+        if (line < 0 || needed + (size_t)line >= size)
+            break;
+        needed += (size_t)line;
+        first--;
+    }
+
+    size_t len = 0;
+    if (first > 0)
+        add_printed(&len, snprintf(buf, size, "  ... %d frames before these\n", first), size);
+    for (int i = first; i < count; i++)
+        add_printed(&len, traceback_line(prog, buf + len, size - len, i, count), size);
+    return len;
+}
 
 const char *fh_get_error(struct fh_program *prog) {
-    char tmp[ERROR_TEXT_SIZE];
+    char tmp[sizeof(prog->last_error_msg)];
     size_t len = 0;
 
     // First, the error message with its location
@@ -233,19 +255,14 @@ const char *fh_get_error(struct fh_program *prog) {
                     sizeof(tmp));
 
     // Then the stacktrace, oldest frame first
-    const int count = call_frame_stack_size(&prog->vm.call_stack);
-    if (count > 0)
+    if (call_frame_stack_size(&prog->vm.call_stack) > 0) {
         add_printed(
             &len, snprintf(tmp + len, sizeof(tmp) - len, "\nTraceback (most recent call last):\n"),
             sizeof(tmp));
-    for (int i = 0; i < count && len + 1 < sizeof(tmp); i++)
-        add_printed(&len, traceback_line(prog, tmp + len, sizeof(tmp) - len, i, count),
-                    sizeof(tmp));
+        len += traceback_frames(prog, tmp + len, sizeof(tmp) - len);
+    }
 
-    const size_t copy_size =
-        (len < sizeof(prog->last_error_msg) - 1) ? len : sizeof(prog->last_error_msg) - 1;
-    memcpy(prog->last_error_msg, tmp, copy_size);
-    prog->last_error_msg[copy_size] = '\0';
+    memcpy(prog->last_error_msg, tmp, len + 1);
     return prog->last_error_msg;
 }
 

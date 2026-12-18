@@ -98,6 +98,13 @@ fn through_pcall() {
     return inner.traceback;
 }
 
+fn recurse(n) {
+    if (n == 0) {
+        return 1 % n;
+    }
+    return recurse(n - 1);
+}
+
 fn check(name, r, line, col, message) {
     assert(r.ok == false, name + ": no error");
     assert(r.error == message, name + ": error is " + r.error);
@@ -154,6 +161,15 @@ fn main() {
     # its function starts on.
     let t = through_pcall();
     assert(string_find(t, "line 97, in through_pcall\n  <C function>\n") > 0, "traceback: " + t);
+
+    # A traceback too long to keep whole keeps its newest frames, which end
+    # where the error is, and says how many older ones it left out. It was
+    # cut after 511 bytes instead, in the middle of a line, and lost them.
+    let d = pcall(recurse, 200);
+    check("200 calls deep", d, 103, 18, "division by zero");
+    assert(string_find(d.traceback, " frames before these\n") > 0, "traceback: " + d.traceback);
+    assert(string_ends_with(d.traceback, "line 105, in recurse\n  File \"" + d.file + "\", line 103, in recurse\n"),
+           "traceback: " + d.traceback);
 
     print("ok\n");
 }
