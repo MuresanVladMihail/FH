@@ -28,7 +28,11 @@ void fh_set_net_enabled(struct fh_program *prog, bool enabled) {
 
 /* --- objects and their methods ------------------------------------------- */
 
-enum net_kind { SESSION, PACKET, SCHEMA, HISTORY }; /* FH_NET_KINDS of them */
+/* enum fh_net_kind is in program.h, which keeps one method map for each. */
+#define SESSION FH_NET_KIND_SESSION
+#define PACKET FH_NET_KIND_PACKET
+#define SCHEMA FH_NET_KIND_SCHEMA
+#define HISTORY FH_NET_KIND_HISTORY
 
 static const struct net_type {
     int id;
@@ -101,7 +105,7 @@ int fh_net_init_methods(struct fh_program *prog) {
 }
 
 /* Wraps ptr, or frees it and raises an error. */
-static int new_object(struct fh_program *prog, struct fh_value *ret, enum net_kind kind, void *ptr,
+static int new_object(struct fh_program *prog, struct fh_value *ret, enum fh_net_kind kind, void *ptr,
                       fh_c_obj_gc_callback free_ptr) {
     *ret = fh_new_c_obj(prog, ptr, free_ptr, net_types[kind].id);
     if (!fh_is_c_obj(ret)) {
@@ -139,7 +143,7 @@ static int check_count(struct fh_program *prog, const char *fn, int min, int max
 }
 
 static void *get_object(struct fh_program *prog, const char *fn, struct fh_value *args, int index,
-                        enum net_kind kind) {
+                        enum fh_net_kind kind) {
     if (!fh_is_c_obj_of_type(&args[index], net_types[kind].id)) {
         fh_set_error(prog, "%s: expected %s as argument %d, got %s", fn, net_types[kind].name, index + 1,
                      fh_type_to_str(prog, args[index].type));

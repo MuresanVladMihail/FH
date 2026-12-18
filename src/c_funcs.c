@@ -3475,14 +3475,17 @@ const int fh_std_c_funcs_len = sizeof(fh_std_c_funcs) / sizeof(fh_std_c_funcs[0]
  * Each access goes through a map lookup, which a flat name does not need.
  * In a hot loop, copy the function to a local first: let sin = math.sin;
  */
-static const char *const std_namespaces[] = { "math", "io", "string", "os", "json", "net" };
+static const char *const std_namespaces[] = {"math", "io", "string", "os", "json", "net"};
 
 // Families inside a namespace: io_tar_open is io.tar.open, and
 // net_packet_new is net.packet.new.
 static const struct {
     const char *parent, *name;
 } std_families[] = {
-    { "io", "tar" }, { "net", "packet" }, { "net", "schema" }, { "net", "history" },
+    {"io", "tar"},
+    {"net", "packet"},
+    {"net", "schema"},
+    {"net", "history"},
 };
 
 static struct fh_map *std_namespace_child(struct fh_program *prog, struct fh_map *parent,

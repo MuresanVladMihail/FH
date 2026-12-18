@@ -56,8 +56,8 @@
 
 #include "crypto/bcrypt.h"
 /**
-* Global instance for mt19937. Its seeds gets set once FH starts
-*/
+ * Global instance for mt19937. Its seeds gets set once FH starts
+ */
 extern mt19937_state *mt19937_generator;
 
 /* Used when you want to deconstruct a c-object */
