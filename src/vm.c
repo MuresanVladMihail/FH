@@ -678,9 +678,14 @@ static void save_error_loc(struct fh_vm *vm) {
 #define RK_CONST_INDEX(i)   ((i) - (MAX_FUNC_REGS + 1))
 
 #define LOAD_REG(i)         (&reg_base[(i)])
-#define LOAD_CONST(i)       (&const_base[RK_CONST_INDEX(i)])
+// A constant operand. Its only direct users are GETGLOBAL and SETGLOBAL,
+// whose RB names the variable; when the function has more constants than an
+// RK operand can name (see rk_from_const() in compiler.c), the compiler loads
+// the name into a register first, so a register operand is accepted too.
+#define LOAD_CONST(i) (RK_IS_REG(i) ? LOAD_REG(i) : &const_base[RK_CONST_INDEX(i)])
 
-#define LOAD_REG_OR_CONST(i) (RK_IS_REG(i) ? LOAD_REG(i) : (RK_IS_CONST(i) ? LOAD_CONST(i) : NULL))
+#define LOAD_REG_OR_CONST(i)                                                                       \
+    (RK_IS_REG(i) ? LOAD_REG(i) : (RK_IS_CONST(i) ? &const_base[RK_CONST_INDEX(i)] : NULL))
 
 #define do_simple_arithmetic(op, ra, rb_i, rc_i)  { \
     struct fh_value *rb = LOAD_REG_OR_CONST(rb_i); \

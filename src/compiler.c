@@ -43,7 +43,10 @@ static int levenshtein_distance(const char *s1, const char *s2) {
 // With 9-bit RK (0..511) and reserved rk==MAX_FUNC_REGS (256),
 // constants are rk 257..511 => 255 slots => indices 0..254
 #define MAX_FUNC_CONSTS  (512 - (MAX_FUNC_REGS + 1))  /* 255 */
-
+// The constants an RK operand can name are only the first MAX_FUNC_CONSTS.
+// The pool itself may hold as many as LDC's 18-bit index reaches; the rest
+// are loaded into a register first (rk_from_const()).
+#define MAX_FUNC_POOL_CONSTS ((int)GET_INSTR_RU(UINT32_MAX) + 1)
 
 #define RK_IS_REG(i)        ((i) < MAX_FUNC_REGS)
 #define RK_IS_CONST(i)      ((i) >= (MAX_FUNC_REGS + 1))
@@ -322,8 +325,9 @@ static struct fh_value *add_const(struct fh_compiler *c, struct fh_src_loc loc) 
     if (!fi)
         return NULL;
 
-    if (value_stack_size(&fi->consts) >= MAX_FUNC_CONSTS) {
-        fh_compiler_error(c, loc, "too many constants in function");
+    if (value_stack_size(&fi->consts) >= MAX_FUNC_POOL_CONSTS) {
+        fh_compiler_error(c, loc, "too many constants in function (more than %d)",
+                          MAX_FUNC_POOL_CONSTS);
         return NULL;
     }
 
@@ -742,6 +746,29 @@ static int get_close_upvals_operand(struct fh_compiler *c, struct fh_src_loc loc
     return 0;
 }
 
+/*
+ * The RK operand for constant `k`. An RK field has 9 bits, so it can name
+ * only the first MAX_FUNC_CONSTS constants; a constant past those is loaded
+ * into a temporary register with LDC (18-bit index) and that register is the
+ * operand. Programs with fewer constants compile exactly as before.
+ */
+static int rk_from_const(struct fh_compiler *c, struct fh_src_loc loc, const int k) {
+    if (k < 0)
+        return -1;
+    if (k < MAX_FUNC_CONSTS)
+        return RK_FROM_CONST(k);
+    struct func_info *fi = get_cur_func_info(c, loc);
+    if (!fi)
+        return -1;
+    const int reg = alloc_reg(c, loc, TMP_VARIABLE);
+    if (reg < 0)
+        return -1;
+    if (add_instr(c, loc, MAKE_INSTR_AU(OPC_LDC, reg, (uint32_t)k)) < 0)
+        return -1;
+    set_reg_hint(fi, reg, hint_of_const(value_stack_item(&fi->consts, k)));
+    return reg;
+}
+
 static int compile_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_id var) {
     // local variable
     const int reg = get_var_reg(c, loc, var);
@@ -773,7 +800,10 @@ static int compile_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_i
         const int reg = alloc_reg(c, loc, TMP_VARIABLE);
         if (reg < 0)
             return -1;
-        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_GETGLOBAL, reg, RK_FROM_CONST(k))) < 0)
+        const int name_rk = rk_from_const(c, loc, k);
+        if (name_rk < 0)
+            return -1;
+        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_GETGLOBAL, reg, name_rk)) < 0)
             return -1;
         return reg;
     }
@@ -781,7 +811,7 @@ static int compile_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_i
     // global function
     const int k = add_const_global_func(c, loc, var);
     if (k >= 0)
-        return RK_FROM_CONST(k);
+        return rk_from_const(c, loc, k);
 
     // Variable not found - try to suggest similar names
     const char *var_name = get_ast_symbol_name(c, var);
@@ -1005,7 +1035,10 @@ static int compile_store_reg_to_lvalue(struct fh_compiler *c, struct fh_p_expr *
             if (k < 0) return -1;
 
             // Generate SETGLOBAL instruction (RA unused, RB=name, RC=value)
-            return add_instr(c, loc, MAKE_INSTR_ABC(OPC_SETGLOBAL, 0, RK_FROM_CONST(k), src_rk));
+            const int name_rk = rk_from_const(c, loc, k);
+            if (name_rk < 0)
+                return -1;
+            return add_instr(c, loc, MAKE_INSTR_ABC(OPC_SETGLOBAL, 0, name_rk, src_rk));
         }
 
         return fh_compiler_error(c, loc, "undeclared variable: '%s'", fh_get_ast_symbol(c->ast, lv->data.var));
@@ -1148,8 +1181,7 @@ static int try_fold_const_bin_op(struct fh_compiler *c, struct fh_src_loc loc,
         return -1;
 
     // Emit LDC instruction to load the constant
-    result_k = RK_FROM_CONST(result_k);
-    if (add_instr(c, loc, MAKE_INSTR_AB(OPC_LDC, dest_reg, RK_CONST_INDEX(result_k))) < 0)
+    if (add_instr(c, loc, MAKE_INSTR_AU(OPC_LDC, dest_reg, (uint32_t)result_k)) < 0)
         return -1;
 
     return dest_reg;
@@ -1173,13 +1205,18 @@ static int compile_bin_op_to_reg(struct fh_compiler *c, struct fh_src_loc loc, s
         int k_false = add_const_bool(c, loc, false);
         if (k_true < 0 || k_false < 0)
             return -1;
-        k_true = RK_FROM_CONST(k_true);
-        k_false = RK_FROM_CONST(k_false);
-        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_MOV, dest_reg, k_true)) < 0)
+        // LDC takes any constant index; MOV only the first MAX_FUNC_CONSTS
+        const uint32_t ld_true = k_true < MAX_FUNC_CONSTS
+                                     ? MAKE_INSTR_AB(OPC_MOV, dest_reg, RK_FROM_CONST(k_true))
+                                     : MAKE_INSTR_AU(OPC_LDC, dest_reg, (uint32_t)k_true);
+        const uint32_t ld_false = k_false < MAX_FUNC_CONSTS
+                                      ? MAKE_INSTR_AB(OPC_MOV, dest_reg, RK_FROM_CONST(k_false))
+                                      : MAKE_INSTR_AU(OPC_LDC, dest_reg, (uint32_t)k_false);
+        if (add_instr(c, loc, ld_true) < 0)
             return -1;
         if (compile_test_bin_op(c, loc, expr, false) < 0)
             return -1;
-        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_MOV, dest_reg, k_false)) < 0)
+        if (add_instr(c, loc, ld_false) < 0)
             return -1;
         return dest_reg;
     }
@@ -1345,7 +1382,10 @@ static int compile_bin_op(struct fh_compiler *c, struct fh_src_loc loc, struct f
                     return -1;
 
                 // Generate SETGLOBAL instruction (RA unused, RB=name, RC=value)
-                if (add_instr(c, loc, MAKE_INSTR_ABC(OPC_SETGLOBAL, 0, RK_FROM_CONST(k), val_reg)) < 0)
+                const int name_rk = rk_from_const(c, loc, k);
+                if (name_rk < 0)
+                    return -1;
+                if (add_instr(c, loc, MAKE_INSTR_ABC(OPC_SETGLOBAL, 0, name_rk, val_reg)) < 0)
                     return -1;
 
                 return val_reg;
@@ -1843,16 +1883,18 @@ static int compile_inner_func_to_reg_special(struct fh_compiler *c, struct fh_sr
     // Look for an already cached inner function
     int k = get_func_inner_func_reg(fi, func_def);
     if (k >= 0) {
-        k = RK_FROM_CONST(k);
+        k = rk_from_const(c, loc, k);
+        if (k < 0)
+            return -1;
         if (add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
             return -1;
         return dest_reg;
     }
 
     // Nothing found, create the inner function
-    k = add_const_func_def(c, loc, func_def);
-    if (k >= 0)
-        k = RK_FROM_CONST(k);
+    k = rk_from_const(c, loc, add_const_func_def(c, loc, func_def));
+    if (k < 0)
+        return -1;
     if (add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
         return -1;
 
@@ -1894,31 +1936,31 @@ static int compile_expr(struct fh_compiler *c, struct fh_p_expr *expr) {
 
         case EXPR_NULL: {
             int k = add_const_null(c, expr->loc);
-            if (k >= 0) k = RK_FROM_CONST(k);
+            k = rk_from_const(c, expr->loc, k);
             return k;
         }
 
         case EXPR_BOOL: {
             int k = add_const_bool(c, expr->loc, expr->data.b);
-            if (k >= 0) k = RK_FROM_CONST(k);
+            k = rk_from_const(c, expr->loc, k);
             return k;
         }
 
         case EXPR_FLOAT: {
             int k = add_const_number(c, expr->loc, expr->data.num);
-            if (k >= 0) k = RK_FROM_CONST(k);
+            k = rk_from_const(c, expr->loc, k);
             return k;
         }
 
         case EXPR_INTEGER: {
             int k = add_const_integer(c, expr->loc, expr->data.i);
-            if (k >= 0) k = RK_FROM_CONST(k);
+            k = rk_from_const(c, expr->loc, k);
             return k;
         }
 
         case EXPR_STRING: {
             int k = add_const_string(c, expr->loc, expr->data.str);
-            if (k >= 0) k = RK_FROM_CONST(k);
+            k = rk_from_const(c, expr->loc, k);
             return k;
         }
 
@@ -2116,11 +2158,9 @@ static int compile_test(struct fh_compiler *c, struct fh_p_expr *test, bool inve
 
     int rk;
     if (test->type == EXPR_FLOAT) {
-        rk = add_const_number(c, test->loc, test->data.num);
-        if (rk >= 0) rk = RK_FROM_CONST(rk);
+        rk = rk_from_const(c, test->loc, add_const_number(c, test->loc, test->data.num));
     } else if (test->type == EXPR_INTEGER) {
-        rk = add_const_integer(c, test->loc, test->data.i);
-        if (rk >= 0) rk = RK_FROM_CONST(rk);
+        rk = rk_from_const(c, test->loc, add_const_integer(c, test->loc, test->data.i));
     } else {
         rk = compile_expr(c, test);
     }
@@ -2451,10 +2491,14 @@ static int match_fused_counter_loop(struct fh_compiler *c, struct fh_src_loc loc
     } else if (right->type == EXPR_INTEGER) {
         const int k = add_const_integer(c, loc, right->data.i);
         if (k < 0) return -1;
+        if (k >= MAX_FUNC_CONSTS)
+            return 0; // not nameable by FORLOOP's RK field
         limit_rk = RK_FROM_CONST(k);
     } else if (right->type == EXPR_FLOAT) {
         const int k = add_const_number(c, loc, right->data.num);
         if (k < 0) return -1;
+        if (k >= MAX_FUNC_CONSTS)
+            return 0; // not nameable by FORLOOP's RK field
         limit_rk = RK_FROM_CONST(k);
     } else {
         return 0;
@@ -3031,7 +3075,10 @@ static int compile_globals_init(struct fh_compiler *c, struct fh_func_def *func_
         if (src_rk < 0)
             goto err;
 
-        if (add_instr(c, loc, MAKE_INSTR_ABC(OPC_SETGLOBAL, 0, RK_FROM_CONST(k), src_rk)) < 0)
+        const int name_rk = rk_from_const(c, loc, k);
+        if (name_rk < 0)
+            goto err;
+        if (add_instr(c, loc, MAKE_INSTR_ABC(OPC_SETGLOBAL, 0, name_rk, src_rk)) < 0)
             goto err;
 
         free_tmp_regs(c, loc);
