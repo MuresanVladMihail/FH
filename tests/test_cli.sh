@@ -1,5 +1,5 @@
 #!/bin/sh
-# The fh command line itself: -e, and the exit status.
+# The fh command line itself: -e, -p and the exit status.
 #
 #   sh tests/test_cli.sh [FH]          FH is the interpreter, ./fh by default
 #
@@ -10,6 +10,7 @@
 # with / into a Windows path, so no -e code below starts with one.
 
 fh=${1:-./fh}
+dir=$(dirname "$0")
 failed=0
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -44,13 +45,19 @@ expect() {
     fi
 }
 
+# expect_text NAME STATUS TEXT: the last command exited with STATUS and
+# printed TEXT somewhere.
+expect_text() {
+    case $out in
+        *"$3"*) if ! corrupt && [ "$status" = "$2" ]; then return; fi ;;
+    esac
+    fail "$1: expected status $2 and \"$3\""
+}
+
 # expect_error NAME TEXT: the last command failed, with status 1, and printed
 # TEXT somewhere.
 expect_error() {
-    case $out in
-        *"$2"*) if ! corrupt && [ "$status" = 1 ]; then return; fi ;;
-    esac
-    fail "$1: expected status 1 and \"$2\""
+    expect_text "$1" 1 "$2"
 }
 
 # --- fh -e STRING runs STRING as the body of main() ---
@@ -112,6 +119,36 @@ expect "a string from main()" 0 ""
 printf 'fn main(args) {\n    return len(args) + 40;\n}\n' > "$tmp/status.fh"
 run "$fh" "$tmp/status.fh" one two
 expect "main() of a script file" 43 ""
+
+# --- fh -p PACK [MAIN_FILE [args...]] runs a file from a .fhpack ---
+
+pack="$tmp/game.fhpack"
+run "$fh" "$dir/cli/make_pack.fh" "$pack"
+expect "making the pack" 0 ""
+
+# main.fh by default, which includes lib/greet.fh from the pack. Its main()
+# gets the file's name, as a script gets its own.
+run "$fh" -p "$pack"
+expect "-p" 0 "hello from main.fh"
+
+run "$fh" -p "$pack" tool.fh one two
+expect "-p with a main file and arguments" 7 "hello from tool.fh one two"
+
+run "$fh" -d -p "$pack"
+expect_text "-p after another option" 0 "hello from main.fh"
+
+run "$fh" -p "$pack" fails.fh
+expect_error "-p running a file that fails" "fails.fh:"
+expect_error "-p running a file that fails, the message" "error: division by zero"
+
+run "$fh" -p "$pack" missing.fh
+expect_error "-p with a file the pack does not have" "can't open 'missing.fh' from pack"
+
+run "$fh" -p "$tmp/missing.fhpack"
+expect_error "-p with no such pack" "can't open pack"
+
+run "$fh" -p
+expect_error "-p without its argument" "option '-p' requires an argument"
 
 if [ "$failed" -ne 0 ]; then
     echo "$failed check(s) failed"
