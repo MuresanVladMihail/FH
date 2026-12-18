@@ -1643,7 +1643,11 @@ int fh_parse_function_body(struct fh_parser *p, struct fh_ast *ast, struct fh_in
         struct fh_p_stmt *stmt = parse_stmt(p);
         if (!stmt)
             return -1;
-        vec_push(&body->stmt_vector, stmt);
+        if (vec_push(&body->stmt_vector, stmt) != 0) {
+            fh_parse_error_oom(p, stmt->loc);
+            fh_free_stmt(stmt);
+            return -1;
+        }
     }
 }
 

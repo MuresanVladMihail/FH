@@ -30,7 +30,8 @@ static int script_exit_status(const struct fh_value *ret) {
  * statement needs no ';'. */
 #define RUN_STRING_FUNCTION "main"
 
-int fh_run_string(struct fh_program *prog, bool dump_bytecode, const char *string, const char *main_function_name) {
+int fh_run_string(struct fh_program *prog, bool dump_bytecode, const char *string,
+                  const char *main_function_name) {
     struct fh_input *in = fh_open_input_string(string);
     if (!in)
         return fh_set_error(prog, "out of memory for string input");
