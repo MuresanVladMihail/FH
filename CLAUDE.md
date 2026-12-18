@@ -49,6 +49,12 @@ Key test categories:
   `run_tests.sh`, `run_tests_release.sh` and `make test-suite` run them after the
   `.fh` tests. They need a POSIX shell and `fh`, nothing else (no `tar`), so
   they run under MSYS2 on Windows too.
+- `tests/test_parse_errors.sh` - a malformed program for each parser error,
+  through `fh -e` and as a file: each must fail with its own message and
+  location, and leak nothing. A new parser error path gets a case there; on
+  Linux under ASan, LeakSanitizer catches one that leaves what it built
+  behind, and a check catches one that reports an error and parses on.
+  `tests/test_parse_error_paths.fh` compiles every prefix of one program.
 - `tests/embed/test_run_pack.c` - `fh_run_pack()` and `fh_run_string()` called
   from C, as a host such as CLove calls them. `make test-embed` links it from
   the objects `fh` was built from (same `TARGETS`); `run_tests.sh` and
