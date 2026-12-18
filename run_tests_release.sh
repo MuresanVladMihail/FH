@@ -7,4 +7,10 @@ for a in tests/test_*.fh; do
   ./fh "$a"
 done
 
+# The fh command line itself
+for a in tests/test_*.sh; do
+  echo "Running $a..."
+  sh "$a" ./fh
+done
+
 echo "All tests passed!"

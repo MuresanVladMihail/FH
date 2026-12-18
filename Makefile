@@ -214,6 +214,7 @@ test-gc: fh
 
 test-suite: fh
 	@set -e; for test in tests/test_*.fh; do echo "$$test"; ./fh "$$test"; done
+	@set -e; for test in tests/test_*.sh; do echo "$$test"; sh "$$test" ./fh; done
 
 # Damaged packets, snapshots and datagrams, under ASan and UBSan. See
 # tests/net/fuzz.c.

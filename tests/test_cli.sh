@@ -1,0 +1,98 @@
+#!/bin/sh
+# The fh command line itself: what -e does.
+#
+#   sh tests/test_cli.sh [FH]          FH is the interpreter, ./fh by default
+#
+# run_tests.sh, run_tests_release.sh and `make test-suite` run every
+# tests/test_*.sh this way, after the tests/test_*.fh scripts. It needs a
+# POSIX shell and fh, nothing else, so it runs the same on Linux, macOS and
+# MSYS2. On Windows fh writes \r\n, and MSYS2 turns an argument that starts
+# with / into a Windows path, so no -e code below starts with one.
+
+fh=${1:-./fh}
+failed=0
+
+# run COMMAND...: $out is everything COMMAND printed, on either stream, and
+# $status is its exit status.
+run() {
+    out=$("$@" 2>&1)
+    status=$?
+    out=$(printf '%s' "$out" | tr -d '\r')
+}
+
+fail() {
+    failed=$((failed + 1))
+    printf 'FAIL: %s\n  got status %s and:\n%s\n' "$1" "$status" "$out"
+}
+
+# The collector reports heap corruption and carries on; run_tests.sh fails a
+# .fh test on these markers, and so does this.
+corrupt() {
+    case $out in
+        *"GC ERROR"* | *"**** ERROR"*) return 0 ;;
+    esac
+    return 1
+}
+
+# expect NAME STATUS OUTPUT: the last command exited with STATUS and printed
+# OUTPUT, exactly, apart from trailing newlines.
+expect() {
+    if corrupt || [ "$status" != "$2" ] || [ "$out" != "$3" ]; then
+        fail "$1: expected status $2 and \"$3\""
+    fi
+}
+
+# expect_error NAME TEXT: the last command failed, with status 1, and printed
+# TEXT somewhere.
+expect_error() {
+    case $out in
+        *"$2"*) if ! corrupt && [ "$status" = 1 ]; then return; fi ;;
+    esac
+    fail "$1: expected status 1 and \"$2\""
+}
+
+# --- fh -e STRING runs STRING as the body of main() ---
+
+run "$fh" -e 'print("x\n");'
+expect "-e" 0 "x"
+
+run "$fh" -e 'print("no semicolon\n")'
+expect "-e without a final semicolon" 0 "no semicolon"
+
+run "$fh" -e 'let a = 1; let b = 2; printf("%d\n", a + b);'
+expect "-e with several statements" 0 "3"
+
+run "$fh" -e 'print("one\n");
+print("two\n");'
+expect "-e over two lines" 0 "$(printf 'one\ntwo')"
+
+run "$fh" -e 'for (let i = 0; i < 3; i++) { printf("%d", i); } print("\n");'
+expect "-e with a block" 0 "012"
+
+run "$fh" -e 'print("before the comment\n"); # print("not this\n");'
+expect "-e ending in a comment" 0 "before the comment"
+
+run "$fh" -e "print(\"it's \\\"quoted\\\"\n\");"
+expect "-e with both kinds of quote" 0 "it's \"quoted\""
+
+# An error is reported where it is in the string, not in the function fh
+# wraps it in: line 1, column 9 is the ';'.
+run "$fh" -e 'let x = ;'
+expect_error "-e with a syntax error" "(string):1:9: unexpected ';'"
+
+run "$fh" -e 'print(1);
+let = 2;'
+expect_error "-e with a syntax error on line 2" "(string):2:5: expected variable name"
+
+run "$fh" -e 'print("before\n"); error("boom");'
+expect_error "-e with an error at run time" "error: boom"
+expect_error "-e runs the code up to the error" "before"
+
+run "$fh" -e
+expect_error "-e without its argument" "option '-e' requires an argument"
+
+if [ "$failed" -ne 0 ]; then
+    echo "$failed check(s) failed"
+    exit 1
+fi
+echo "ok"

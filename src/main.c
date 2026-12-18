@@ -6,22 +6,26 @@
 #include "fh.h"
 #include "program.h"
 
+/* fh_run_string() compiles the string as the body of main(). The header has a
+ * line of its own, numbered 0, so the code starts at line 1, column 1, and an
+ * error in it is reported where it is in the string. The footer's ';' ends a
+ * last statement written without one, and the newline before it ends a
+ * comment on the code's last line. */
+#define RUN_STRING_HEADER "fn main(){\n"
+#define RUN_STRING_FOOTER "\n;}"
+
 int fh_run_string(struct fh_program *prog, bool dump_bytecode, const char *string, const char *main_function_name) {
-    char *template = "fb main(){%s;}";
-    char *code = malloc(strlen(template) - 2 + strlen(string) + 1);
-    if (!code) {
-        fh_set_error(prog, "out of memory for string");
-        return -1;
-    }
-    sprintf(code, template, string);
+    const size_t size = strlen(RUN_STRING_HEADER) + strlen(string) + strlen(RUN_STRING_FOOTER) + 1;
+    char *code = malloc(size);
+    if (!code)
+        return fh_set_error(prog, "out of memory for string");
+    snprintf(code, size, "%s%s%s", RUN_STRING_HEADER, string, RUN_STRING_FOOTER);
 
     struct fh_input *in = fh_open_input_string(code);
-    if (!in) {
-        free(code);
-        fh_set_error(prog, "out of memory for string input");
-        return -1;
-    }
     free(code);
+    if (!in)
+        return fh_set_error(prog, "out of memory for string input");
+    fh_set_input_first_line(in, 0);
 
     if (fh_compile_input(prog, in) < 0)
         return -1;

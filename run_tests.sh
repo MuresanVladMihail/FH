@@ -52,6 +52,22 @@ run_test() {
     fi
 }
 
+# Run a shell test: tests/test_*.sh check the fh command line itself. Each
+# gets the interpreter's path, and prints "ok" and exits 0 when all is well.
+run_script_test() {
+    local test_file=$1
+    local test_name=$(basename "$test_file")
+
+    if output=$(sh "$test_file" ./fh 2>&1); then
+        printf "${GREEN}[PASS]${NC} %s\n" "$test_name"
+        ((PASSED++))
+    else
+        printf "${RED}[FAIL]${NC} %s (exit code $?)\n" "$test_name"
+        echo "$output" | tail -n 15 | sed 's/^/         /'
+        ((FAILED++))
+    fi
+}
+
 # Check if fh binary exists
 if [ ! -f "./fh" ]; then
     echo "Error: ./fh binary not found. Run 'make' first."
@@ -67,6 +83,11 @@ echo ""
 for test_file in tests/test_*.fh; do
     [ -f "$test_file" ] || continue
     run_test "$test_file"
+done
+
+for test_file in tests/test_*.sh; do
+    [ -f "$test_file" ] || continue
+    run_script_test "$test_file"
 done
 
 echo ""
