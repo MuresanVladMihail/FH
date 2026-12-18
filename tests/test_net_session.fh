@@ -218,7 +218,13 @@ fn test_mistakes() {
     fails(fn() { net_host({"port": 1.5}); }, "whole numbers");
     fails(fn() { net_host(45000); }, "map of options");
     fails(fn() { net_client({"port": 1}); }, "'address' is missing");
+    # An address that cannot be found is an error for the script. (ENet's own
+    # lookup crashed here on Alpine Linux: freeaddrinfo(NULL) and musl.)
     fails(fn() { net_client({"port": 1, "address": "not an address"}); }, "unknown address");
+    fails(fn() { net_client({"port": 1, "address": ""}); }, "unknown address");
+    fails(fn() { net_client({"port": 1, "address": "999.1.1.1"}); }, "unknown address");
+    fails(fn() { net_client({"port": 1, "address": "no-such-host.invalid"}); }, "unknown address");
+    fails(fn() { net_host({"port": 0, "address": "::zz"}); }, "unknown address");
     fails(fn() { host.session:send(1, 8, packet_of(1)); }, "0 to 7");
     fails(fn() { host.session:send(1, 0, "text"); }, "expected a packet");
     fails(fn() { host.session:send(1, 0, packet_of(1), 1); }, "true or false");

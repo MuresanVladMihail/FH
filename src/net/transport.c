@@ -27,6 +27,12 @@
  * - With a NULL event, enet_host_service() keeps connections alive and leaves
  *   what arrives in ENet's own queues, which maximumWaitingData limits.
  * - sendmsg() and WSASendTo() are the only ways out; both are wrapped below.
+ *
+ * And one thing not to use: enet_address_set_host() and its relatives. When a
+ * lookup fails they call freeaddrinfo(NULL), which glibc, macOS and Windows put
+ * up with and musl (Alpine Linux) answers with a segmentation fault. A script
+ * that mistypes an address must get an error. find_address() below does the
+ * lookup instead.
  */
 
 /* ENet needs more than -std=c99 shows on glibc and musl. Before any header. */
@@ -563,6 +569,45 @@ static void set_up_peer(const struct fh_net_session *s, ENetPeer *peer) {
 
 /* --- opening and closing ------------------------------------------------- */
 
+/* The address behind a name or a number, as ENet wants it: IPv6, with an IPv4
+ * address mapped into it. First as a number, which asks nobody, then as a name.
+ * A list from getaddrinfo() is only ours to free when the call succeeded. */
+static bool find_address(const char *name, ENetAddress *out) {
+    for (int numeric = 1; numeric >= 0; numeric--) {
+        struct addrinfo hints, *list = NULL;
+        bool found = false;
+
+        memset(&hints, 0, sizeof(hints));
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_DGRAM;
+        hints.ai_flags = numeric ? AI_NUMERICHOST : 0;
+        if (getaddrinfo(name, NULL, &hints, &list) != 0 || !list)
+            continue;
+
+        for (const struct addrinfo *a = list; a && !found; a = a->ai_next) {
+            if (!a->ai_addr)
+                continue;
+            if (a->ai_family == AF_INET && a->ai_addrlen >= sizeof(struct sockaddr_in)) {
+                struct sockaddr_in in;
+                memcpy(&in, a->ai_addr, sizeof(in));
+                enet_inaddr_map4to6(in.sin_addr, &out->host);
+                out->sin6_scope_id = 0;
+                found = true;
+            } else if (a->ai_family == AF_INET6 && a->ai_addrlen >= sizeof(struct sockaddr_in6)) {
+                struct sockaddr_in6 in6;
+                memcpy(&in6, a->ai_addr, sizeof(in6));
+                out->host = in6.sin6_addr;
+                out->sin6_scope_id = (enet_uint16) in6.sin6_scope_id;
+                found = true;
+            }
+        }
+        freeaddrinfo(list);
+        if (found)
+            return true;
+    }
+    return false;
+}
+
 static struct fh_net_session *new_session(const struct fh_net_options *opt, const ENetAddress *bind_to,
                                           int n_peers, char *err, size_t err_size) {
     struct fh_net_session *s = calloc(1, sizeof(struct fh_net_session));
@@ -610,7 +655,7 @@ struct fh_net_session *fh_net_host(const struct fh_net_options *opt, char *err, 
         return NULL;
     }
     memset(&address, 0, sizeof(address)); /* all zero: every address, IPv6 and IPv4 */
-    if (opt->address && enet_address_set_host_new(&address, opt->address) != 0) {
+    if (opt->address && !find_address(opt->address, &address)) {
         snprintf(err, err_size, "unknown address '%s'", opt->address);
         stop_enet();
         return NULL;
@@ -634,7 +679,7 @@ struct fh_net_session *fh_net_client(const struct fh_net_options *opt, char *err
         return NULL;
     }
     memset(&address, 0, sizeof(address));
-    if (enet_address_set_host_new(&address, opt->address) != 0) {
+    if (!find_address(opt->address, &address)) {
         snprintf(err, err_size, "unknown address '%s'", opt->address);
         stop_enet();
         return NULL;
