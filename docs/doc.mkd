@@ -217,14 +217,29 @@ for (let i = 0; i < 3; i = i + 1) {
 ```
 
 A function definition can carry a docstring, retrievable with
-`docstring(fn)`:
+`docstring(fn)`, and so can a function expression: every closure made of
+it has it.
 
 ```
 fn area(w, h) : "computes the area of a rectangle" {
     return w * h;
 }
 docstring(area);   # "computes the area of a rectangle"
+
+let double = fn(x) : "doubles x" { return 2 * x; };
+docstring(double); # "doubles x"
 ```
+
+A function expression needs its braces, even for an empty body:
+`let f = fn() {};`. A named function may have a `;` instead, for none:
+`fn nothing();`.
+
+Statements and expressions may nest at most 200 levels deep. A
+parenthesis, a block, a statement inside another, a function's body and
+each operator of a chain such as `a + b + c` are a level each, so a sum of
+more than 200 terms is too deep too. Past that the program does not
+compile: "nesting too deep". The parser and the compiler recurse once a
+level, and deeper nesting would overflow the C stack.
 
 ### 1.7 Arrays and maps
 
@@ -343,7 +358,9 @@ include "helpers.fh"
 `include` pulls another `.fh` file's top-level declarations into the
 current file at compile time. It takes no `;`: one after it is a syntax
 error. A relative path is taken from the directory of the file that has
-the `include`.
+the `include`. Files may include one another 64 deep at most, which a file
+that includes itself, or two that include each other, reaches: "include
+nested too deep".
 
 A `.fhpack` is a tar of `.fh` files: `tar -cf ../game.fhpack .`, run in
 the directory that has them, makes one. `fh -p game.fhpack [MAIN_FILE

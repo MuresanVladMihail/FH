@@ -1,8 +1,10 @@
 # Prerequisites
 *.d
 
-# Tracks the last-used `make TARGETS=...` config (see Makefile)
+# Tracks the last-used `make TARGETS=...` config, and the compiler fh was
+# linked with (see Makefile)
 .last_targets
+.last_cc
 
 # Object files
 *.o
@@ -329,3 +331,6 @@ build/
 /tests/embed/run_pack.exe
 /tests/embed/run_pack.dSYM/
 /tests/embed/run_pack.fhpack
+
+# Built by `make test-oom`
+/tests/oom/fh_oom

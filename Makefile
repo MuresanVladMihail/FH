@@ -107,8 +107,11 @@ build: fh
 	@echo "  ./fh tests/test.fh"
 	@echo
 
+# .last_cc names the compiler fh was linked with: run_tests.sh builds
+# tests/embed/run_pack with it, from the same objects.
 fh: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+	@echo '$(CC)' > .last_cc
 
 # An object depends on the headers its source includes too: the compiler
 # lists them in a .d file next to the object, read back below. Without it a
@@ -213,7 +216,7 @@ asan:
 
 clean:
 	rm -f fh fh.exe src/*.o src/*.d *~ src/*/*.o src/*/*.d tests/dynamic_libraries/*.so tests/net/fuzz
-	rm -rf $(EMBED_TEST) $(EMBED_TEST).exe $(EMBED_TEST).dSYM
+	rm -rf $(EMBED_TEST) $(EMBED_TEST).exe $(EMBED_TEST).dSYM $(OOM_TEST)
 
 .PHONY: $(TARGETS) build clean check test dump_exported_symbols dynamic_lib_test install uninstall
 
@@ -230,6 +233,24 @@ $(EMBED_TEST): tests/embed/test_run_pack.c src/main.c $(EMBED_OBJS)
 .PHONY: test-embed
 test-embed: $(EMBED_TEST)
 	./$(EMBED_TEST)
+
+# Out of memory at every allocation of the parser's, and then the compiler's,
+# one at a time: fh linked with tests/oom/oom.c, which GNU ld's --wrap puts
+# in front of malloc(), calloc() and realloc(). Linux only, and not with
+# TARGETS=release, whose link-time optimization can inline what --wrap needs
+# to see called. The CI sanitizer jobs run it. See tests/oom/run.sh.
+OOM_TEST = tests/oom/fh_oom
+OOM_WRAP = -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc \
+	-Wl,--wrap=fh_parse,--wrap=fh_parse_function_body,--wrap=fh_compile
+$(OOM_TEST): tests/oom/oom.c $(OBJS)
+	@if [ "$(OS)" != Linux ]; then echo "make test-oom: GNU ld's --wrap is on Linux only" >&2; exit 1; fi
+	@if [ "$(TARGETS)" = release ]; then echo "make test-oom: not with TARGETS=release" >&2; exit 1; fi
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OOM_WRAP) -o $@ tests/oom/oom.c $(OBJS) $(LIBS)
+
+.PHONY: test-oom
+test-oom: $(OOM_TEST)
+	sh tests/oom/run.sh ./$(OOM_TEST) parse
+	sh tests/oom/run.sh ./$(OOM_TEST) compile
 
 .PHONY: test-gc test-suite
 test-gc: fh

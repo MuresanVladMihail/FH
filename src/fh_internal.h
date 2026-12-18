@@ -66,6 +66,8 @@ int fh_add_std_namespaces(struct fh_program *prog);
 
 void fh_claim_std_namespace(struct fh_program *prog, const char *name);
 
+void fh_unclaim_std_namespaces(struct fh_program *prog, unsigned claimed);
+
 uint32_t fh_hash(const void *data, size_t len);
 
 uint32_t fh_hash2(const void *data, size_t len, size_t cap);
@@ -136,11 +138,15 @@ struct fh_closure *fh_get_global_func_by_index(struct fh_program *prog, int inde
 
 struct fh_closure *fh_get_global_func_by_name(struct fh_program *prog, const char *name);
 
+void fh_remove_global_func(struct fh_program *prog, const char *name);
+
 // Global variables
 int fh_add_global_var(struct fh_program *prog, const char *name, struct fh_value *val);
 
 struct fh_value *fh_get_global_var(struct fh_program *prog, const char *name);
 
 int fh_set_global_var(struct fh_program *prog, const char *name, struct fh_value *val);
+
+void fh_remove_global_var(struct fh_program *prog, const char *name);
 
 #endif /* FH_INTERNAL_H_FILE */

@@ -1,0 +1,82 @@
+# Every construct of a file, for tests/oom/run.sh: each allocation the parser
+# makes for it fails in turn, and fh must stop with "out of memory" each time.
+# Without a failure it prints "done 4242".
+
+include "included.fh"
+
+let counter = 0;
+let table = {"one": 1, "two": [2, 2.5], "three": {"x": 3}};
+let make_adder = fn(n): "adds n" { return fn(x) { return x + n; }; };
+let LIMIT = 10;
+
+fn bump(by = 1) {
+    counter = counter + by;
+    return counter;
+}
+
+fn loops() {
+    let total = 0;
+    let i = 0;
+    while (i < LIMIT) {
+        if (i % 2 == 0) {
+            total = total + i;
+        } elif (i == 3) {
+            total = total - 1;
+        } elif (i == 5) {
+            i++;
+            continue;
+        } else {
+            total = total + 1;
+        }
+        i = i + 1;
+    }
+    repeat {
+        i--;
+        if (i < 5)
+            break;
+    } until (i <= 0);
+    for (let j = 0; j < 3; j++) {
+        total = total + j;
+    }
+    for (;;) {
+        break;
+    }
+    return total + i;
+}
+
+fn strings() {
+    let name = "fh";
+    let s = "a ${name} b\t\"q\"\n";
+    let parts = [len(s), string_upper(name), "${name}${name}"];
+    return parts[0] + len(parts[2]);
+}
+
+fn maybe_null() {
+    let missing = null;
+    return missing?.["key"];
+}
+
+fn objects() {
+    let point = {"x": 1, "y": 2};
+    point.x = point.y * 2;
+    let methods = {"get": fn(self) { return self.v; }, "v": 7};
+    let neg = -point.x + ~1 + (1 << 2) + (8 >> 1) + (5 & 3) + (5 | 2) + (5 ^ 1);
+    return methods:get() + point["x"] + table.three.x + neg;
+}
+
+fn main(args) {
+    bump();
+    bump(2);
+    let add2 = make_adder(2);
+    let a = add2(40) + scaled(2) - 6;
+    let b = loops() + strings() + objects();
+    let c = (a > 1 && b >= 1 || false) && a != b && !(maybe_null() != null);
+    let empty;
+    {
+        let inner = docstring(scaled) == "x times by";
+        assert(inner);
+    }
+    if (c && empty == null) {
+        print("done ", a * 100 + counter * 14, "\n");
+    }
+}

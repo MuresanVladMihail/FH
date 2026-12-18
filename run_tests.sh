@@ -71,14 +71,18 @@ run_script_test() {
 # Run tests/embed/test_run_pack.c, which calls fh_run_pack() from C as a host
 # does. make links it from the objects fh was built from, with the TARGETS
 # (and NET) they were built with, which .last_targets names: any other TARGETS
-# would make it rebuild them all.
+# would make it rebuild them all. And with the compiler fh was linked with,
+# which .last_cc names: without it, make's own, gcc, built the test and
+# linked it with objects clang had built, as CI's debug_san job does.
 run_embed_test() {
-    local last targets net=""
+    local last targets net="" cc cc_arg=()
     last=$(cat .last_targets 2>/dev/null)
     targets=${last%% *}
     case " $last " in *" no-net "*) net="NET=0" ;; esac
+    cc=$(cat .last_cc 2>/dev/null)
+    [ -n "$cc" ] && cc_arg=(CC="$cc")
 
-    if output=$(make -s TARGETS="${targets:-release}" $net tests/embed/run_pack 2>&1 &&
+    if output=$(make -s TARGETS="${targets:-release}" $net "${cc_arg[@]}" tests/embed/run_pack 2>&1 &&
                 ./tests/embed/run_pack 2>&1); then
         printf "${GREEN}[PASS]${NC} %s\n" "embed/test_run_pack.c"
         ((PASSED++))

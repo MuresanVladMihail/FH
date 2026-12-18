@@ -184,6 +184,8 @@ static void mark_object(struct fh_gc_state *gc, union fh_object *obj) {
 static void mark_func_def_children(struct fh_gc_state *gc, struct fh_func_def *func_def) {
     if (func_def->name)
         MARK_OBJECT(gc, func_def->name);
+    if (func_def->doc_string)
+        MARK_OBJECT(gc, func_def->doc_string);
     for (size_t i = 0; i < func_def->n_consts; i++)
         MARK_VALUE(gc, &func_def->consts[i]);
 }

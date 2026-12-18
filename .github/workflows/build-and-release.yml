@@ -84,7 +84,10 @@ jobs:
   # run in five. LeakSanitizer is on too (Linux only): no test leaks at
   # exit, so a leak in any of them, the CLI tests (tests/test_*.sh) included,
   # fails the run. It was off until a parser error path leaked in `fh -e` and
-  # only CLove's CI noticed.
+  # only CLove's CI noticed. debug_san with clang is what CLove's CI builds
+  # its copy of FH with: ASan and UBSan, and so LeakSanitizer, on Linux.
+  # make test-oom then makes each allocation of the parser's and the
+  # compiler's fail in turn, which needs GNU ld: these jobs are where it runs.
   sanitizers:
     name: Tests under ${{ matrix.target }}
     needs: version
@@ -92,18 +95,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [asan, gcdebug]
+        include:
+          - target: asan
+            cc: gcc
+          - target: gcdebug
+            cc: gcc
+          - target: debug_san
+            cc: clang
     env:
       ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Build (${{ matrix.target }})
-        run: make -j4 TARGETS=${{ matrix.target }}
+      - name: Build (${{ matrix.target }}, ${{ matrix.cc }})
+        run: make -j4 TARGETS=${{ matrix.target }} CC=${{ matrix.cc }}
 
       - name: Run tests (${{ matrix.target }})
         run: ./run_tests.sh
+
+      - name: Out of memory in the parser and the compiler (${{ matrix.target }})
+        run: make test-oom TARGETS=${{ matrix.target }} CC=${{ matrix.cc }}
 
   build-macos:
     name: Build MacOS

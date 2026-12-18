@@ -6,16 +6,32 @@
 #include <stdarg.h>
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
 
 #include "parser.h"
 #include "ast.h"
 #include "parser_stacks.h"
 
+/* The most parameters a function may have. */
+#define FH_MAX_FUNC_PARAMS 64
+
+/*
+ * How deeply statements and expressions may nest. Each parenthesis, block,
+ * statement in a statement, function body and operator in a chain such as
+ * a + b + c is a level. The parser, the compiler and fh_free_expr() recurse
+ * once a level or so, and a program nested much deeper overflowed the C
+ * stack: a crash, which eval() let a script inflict on its host.
+ */
+#define FH_MAX_NESTING 200
+
+/* How deeply files may include one another. A file that included itself
+ * opened the next copy of itself until no file descriptor was left. */
+#define FH_MAX_INCLUDE_DEPTH 64
 
 static struct fh_p_stmt_block *parse_block(struct fh_parser *p, struct fh_token *tok,
                                            struct fh_p_stmt_block *block);
 
-static struct fh_p_expr *parse_func(struct fh_parser *p);
+static struct fh_p_expr *parse_func(struct fh_parser *p, bool is_named);
 
 static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char *stop_chars);
 
@@ -44,6 +60,7 @@ static void close_tokenizer(struct fh_parser *p) {
 
 static void reset_parser(struct fh_parser *p) {
     p->ast = NULL;
+    p->depth = 0;
     p->tmp_buf.size = 0;
     p->has_saved_tok = 0;
     p->semicolon_at_eof = false;
@@ -53,6 +70,8 @@ static void reset_parser(struct fh_parser *p) {
     }
 }
 
+/* An error at loc. Before the first file is open there is no place to give:
+ * its name was passed to "%s" as NULL. */
 void *fh_parse_error(struct fh_parser *p, struct fh_src_loc loc, char *fmt, ...) {
     char str[256];
     va_list ap;
@@ -60,8 +79,11 @@ void *fh_parse_error(struct fh_parser *p, struct fh_src_loc loc, char *fmt, ...)
     vsnprintf(str, sizeof(str), fmt, ap);
     va_end(ap);
 
-    fh_set_error(p->prog, "%s:%d:%d: %s",
-                 fh_get_ast_file_name(p->ast, loc.file_id), loc.line, loc.col, str);
+    const char *file = fh_get_ast_file_name(p->ast, loc.file_id);
+    if (file)
+        fh_set_error(p->prog, "%s:%d:%d: %s", file, loc.line, loc.col, str);
+    else
+        fh_set_error(p->prog, "%s", str);
     return NULL;
 }
 
@@ -134,6 +156,37 @@ static struct fh_p_stmt *new_stmt(struct fh_parser *p, struct fh_src_loc loc,
     if (!stmt)
         return fh_parse_error_oom(p, loc);
     return stmt;
+}
+
+/* parse_expr() and parse_stmt() go a level deeper, from the last token. */
+static int enter_nesting(struct fh_parser *p) {
+    if (p->depth >= FH_MAX_NESTING) {
+        fh_parse_error(p, p->last_loc, "nesting too deep");
+        return -1;
+    }
+    p->depth++;
+    return 0;
+}
+
+/* Sets expr's height, from its children's, and fails over the limit. */
+static int check_expr_height(struct fh_parser *p, struct fh_p_expr *expr) {
+    if (fh_update_expr_height(expr) <= FH_MAX_NESTING)
+        return 0;
+    fh_parse_error(p, expr->loc, "nesting too deep");
+    return -1;
+}
+
+static int check_stmt_height(struct fh_parser *p, struct fh_p_stmt *stmt) {
+    if (fh_update_stmt_height(stmt) <= FH_MAX_NESTING)
+        return 0;
+    fh_parse_error(p, stmt->loc, "nesting too deep");
+    return -1;
+}
+
+/* Pushes expr, whole, onto opns: on an error, it is there to be freed. */
+static int push_operand(struct fh_parser *p, struct fh_p_expr **opns, struct fh_p_expr *expr) {
+    push_opn(opns, expr);
+    return check_expr_height(p, expr);
 }
 
 static int tok_is_op(struct fh_token *tok, const char *op) {
@@ -303,66 +356,51 @@ static void dump_opr_stack(struct fh_parser *p, struct opr_info *oprs) {
     }
 }
 
+/* op, at op_loc, applied to the operands on top of opns, onto opns in their
+ * place. */
+static int apply_operator(struct fh_parser *p, struct fh_src_loc loc, struct fh_p_expr **opns,
+                          const struct fh_operator *op, struct fh_src_loc op_loc) {
+    const bool binary = op->assoc == FH_ASSOC_LEFT || op->assoc == FH_ASSOC_RIGHT;
+    if (!binary && op->assoc != FH_ASSOC_PREFIX) {
+        fh_parse_error(p, loc, "bad operator assoc: %d", op->assoc);
+        return -1;
+    }
+    if (opn_stack_size(opns) < (binary ? 2 : 1)) {
+        fh_parse_error(p, loc, "syntax error");
+        return -1;
+    }
+    struct fh_p_expr *expr = new_expr(p, op_loc, binary ? EXPR_BIN_OP : EXPR_UN_OP, 0);
+    if (!expr) {
+        fh_parse_error_oom(p, loc);
+        return -1;
+    }
+    if (binary) {
+        expr->data.bin_op.op = op->op;
+        expr->data.bin_op.right = pop_opn(opns);
+        expr->data.bin_op.left = pop_opn(opns);
+    } else {
+        expr->data.un_op.op = op->op;
+        expr->data.un_op.arg = pop_opn(opns);
+    }
+    return push_operand(p, opns, expr);
+}
+
+/* Applies the operators on oprs to the operands on opns, while they bind at
+ * least as tightly as stop_prec. */
 static int resolve_expr_stack(struct fh_parser *p, struct fh_src_loc loc,
                               struct fh_p_expr **opns, struct opr_info **oprs, int32_t stop_prec) {
-    while (1) {
-        //printf("********** STACKS ********************************\n");
-        //dump_opn_stack(p, *opns);
-        //dump_opr_stack(p, *oprs);
-        //printf("**************************************************\n");
-
-        if (opr_stack_size(oprs) == 0)
-            return 0;
-
+    while (*oprs != NULL) {
         struct fh_operator *op;
         struct fh_src_loc op_loc;
         opr_stack_top(oprs, &op, &op_loc);
-        int32_t op_prec = (op->assoc == FH_ASSOC_RIGHT) ? op->prec - 1 : op->prec;
+        const int32_t op_prec = (op->assoc == FH_ASSOC_RIGHT) ? op->prec - 1 : op->prec;
         if (op_prec < stop_prec)
             return 0;
-        uint32_t op_id = op->op;
-        enum fh_op_assoc op_assoc = op->assoc;
-        struct fh_p_expr *expr = new_expr(p, op_loc, EXPR_NONE, 0);
-        if (!expr) {
-            fh_parse_error_oom(p, loc);
-            return -1;
-        }
-
         pop_opr(oprs);
-        switch (op_assoc) {
-            case FH_ASSOC_RIGHT:
-            case FH_ASSOC_LEFT:
-                if (opn_stack_size(opns) < 2) {
-                    fh_free_expr(expr);
-                    fh_parse_error(p, loc, "syntax error");
-                    return -1;
-                }
-                expr->type = EXPR_BIN_OP;
-                expr->data.bin_op.op = op_id;
-                expr->data.bin_op.right = pop_opn(opns);
-                expr->data.bin_op.left = pop_opn(opns);
-                break;
-
-            case FH_ASSOC_PREFIX:
-                if (opn_stack_size(opns) < 1) {
-                    fh_free_expr(expr);
-                    fh_parse_error(p, loc, "syntax error");
-                    return -1;
-                }
-                expr->type = EXPR_UN_OP;
-                expr->data.un_op.op = op_id;
-                expr->data.un_op.arg = pop_opn(opns);
-                break;
-        }
-
-        if (expr->type == EXPR_FLOAT || expr->type == EXPR_INTEGER) {
-            fh_free_expr(expr);
-            fh_parse_error(p, loc, "bad operator assoc: %d", op_assoc);
+        if (apply_operator(p, loc, opns, op, op_loc) < 0)
             return -1;
-        }
-
-        push_opn(opns, expr);
     }
+    return 0;
 }
 
 /* Is `c` one of the punctuation characters the caller asked us to stop at? */
@@ -381,11 +419,79 @@ static bool expr_is_lvalue(struct fh_p_expr *e) {
     return e->type == EXPR_VAR || e->type == EXPR_INDEX || e->type == EXPR_OPTIONAL_INDEX;
 }
 
+/*
+ * container.name, after the '.', the container being the operand on top of
+ * opns. The name's string used to be made first, and was left behind when
+ * the stack then failed to give a container, out of memory.
+ */
+static int parse_field(struct fh_parser *p, struct fh_p_expr **opns, struct opr_info **oprs) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_symbol(&tok)) {
+        fh_parse_error(p, tok.loc, "expected name");
+        return -1;
+    }
+    if (resolve_expr_stack(p, tok.loc, opns, oprs, FUNC_CALL_PREC) < 0)
+        return -1;
+    struct fh_p_expr *container = pop_opn(opns);
+    if (!container) {
+        fh_parse_error(p, tok.loc, "syntax error (no container on stack!)");
+        return -1;
+    }
+
+    const char *name = fh_get_token_symbol(p->ast, &tok);
+    struct fh_p_expr *index = new_expr(p, tok.loc, EXPR_STRING, 0);
+    struct fh_p_expr *expr = new_expr(p, tok.loc, EXPR_INDEX, 0);
+    if (index)
+        index->data.str = fh_buf_add_string(&p->ast->string_pool, name, strlen(name));
+    if (!index || !expr || index->data.str < 0) {
+        free(index);
+        free(expr);
+        fh_free_expr(container);
+        fh_parse_error_oom(p, tok.loc);
+        return -1;
+    }
+    expr->data.index.container = container;
+    expr->data.index.index = index;
+    return push_operand(p, opns, expr);
+}
+
+/*
+ * result + piece, into result, for a string with ${...} in it: the pieces
+ * make a chain as tall as there are of them. On an error, it frees both.
+ */
+static int append_piece(struct fh_parser *p, struct fh_src_loc loc, struct fh_p_expr **result,
+                        struct fh_p_expr *piece) {
+    if (*result == NULL) {
+        *result = piece;
+        return 0;
+    }
+    struct fh_p_expr *concat = new_expr(p, loc, EXPR_BIN_OP, 0);
+    if (!concat) {
+        fh_free_expr(piece);
+        fh_free_expr(*result);
+        *result = NULL;
+        return -1;
+    }
+    concat->data.bin_op.op = '+';
+    concat->data.bin_op.left = *result;
+    concat->data.bin_op.right = piece;
+    *result = concat;
+    if (check_expr_height(p, concat) == 0)
+        return 0;
+    fh_free_expr(concat);
+    *result = NULL;
+    return -1;
+}
+
 static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char *stop_chars) {
     struct fh_p_expr *opns = NULL;
     struct opr_info *oprs = NULL;
     char *interp_copy = NULL; // see the string case below
     bool expect_opn = true;
+    if (enter_nesting(p) < 0)
+        return NULL;
 
     while (1) {
         struct fh_token tok;
@@ -398,10 +504,11 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 fh_parse_error_expected(p, tok.loc, "'(' or operator");
                 goto err;
             }
-            struct fh_p_expr *func = parse_func(p);
+            struct fh_p_expr *func = parse_func(p, false);
             if (!func)
                 goto err;
-            push_opn(&opns, func);
+            if (push_operand(p, &opns, func) < 0)
+                goto err;
             expect_opn = false;
             continue;
         }
@@ -438,7 +545,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 }
                 expr->data.var = tok.data.symbol_id;
             }
-            push_opn(&opns, expr);
+            if (push_operand(p, &opns, expr) < 0)
+                goto err;
             expect_opn = false;
             continue;
         }
@@ -474,7 +582,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 }
             }
 
-            push_opn(&opns, expr);
+            if (push_operand(p, &opns, expr) < 0)
+                goto err;
             continue;
         }
         /* object:method(args)
@@ -541,7 +650,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 goto err;
             }
 
-            push_opn(&opns, expr);
+            if (push_operand(p, &opns, expr) < 0)
+                goto err;
             continue;
         }
         /* . */
@@ -550,43 +660,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 fh_parse_error(p, tok.loc, "unexpected '.'");
                 goto err;
             }
-
-            if (get_token(p, &tok) < 0)
+            if (parse_field(p, &opns, &oprs) < 0)
                 goto err;
-            if (!tok_is_symbol(&tok)) {
-                fh_parse_error(p, tok.loc, "expected name");
-                goto err;
-            }
-            struct fh_p_expr *index = new_expr(p, tok.loc, EXPR_STRING, 0);
-            if (!index)
-                goto err;
-            const char *index_str = fh_get_token_symbol(p->ast, &tok);
-            index->data.str = fh_buf_add_string(&p->ast->string_pool,
-                                                index_str, strlen(index_str));
-            if (index->data.str < 0) {
-                free(index);
-                fh_parse_error_oom(p, tok.loc);
-                goto err;
-            }
-
-            if (resolve_expr_stack(p, tok.loc, &opns, &oprs, FUNC_CALL_PREC) < 0)
-                goto err;
-            struct fh_p_expr *container = pop_opn(&opns);
-            if (!container) {
-                fh_parse_error(p, tok.loc, "syntax error (no container on stack!)");
-                goto err;
-            }
-
-            struct fh_p_expr *expr = new_expr(p, tok.loc, EXPR_INDEX, 0);
-            if (!expr) {
-                fh_free_expr(container);
-                fh_free_expr(index);
-                goto err;
-            }
-            expr->data.index.container = container;
-            expr->data.index.index = index;
-
-            push_opn(&opns, expr);
             continue;
         }
         /* [ */
@@ -624,7 +699,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 }
             }
 
-            push_opn(&opns, expr);
+            if (push_operand(p, &opns, expr) < 0)
+                goto err;
             continue;
         }
         /* { */
@@ -641,7 +717,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 goto err;
             }
             expect_opn = false;
-            push_opn(&opns, expr);
+            if (push_operand(p, &opns, expr) < 0)
+                goto err;
             continue;
         }
         /* postfix prefix let a = 0; --/++a; */
@@ -672,7 +749,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 post->data.postfix.op = (opname[0] == '+') ? AST_OP_PRE_INC : AST_OP_PRE_DEC;
                 post->data.postfix.arg = arg;
 
-                push_opn(&opns, post);
+                if (push_operand(p, &opns, post) < 0)
+                    goto err;
                 expect_opn = false;
                 continue;
             }
@@ -724,7 +802,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                         goto err;
                     }
 
-                    push_opn(&opns, expr);
+                    if (push_operand(p, &opns, expr) < 0)
+                        goto err;
                     expect_opn = false;
                     continue;
                 }
@@ -764,7 +843,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 num->data.num = tok.data.num;
             }
 
-            push_opn(&opns, num);
+            if (push_operand(p, &opns, num) < 0)
+                goto err;
             expect_opn = false;
             continue;
         }
@@ -785,7 +865,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 if (!str)
                     goto err;
                 str->data.str = tok.data.str;
-                push_opn(&opns, str);
+                if (push_operand(p, &opns, str) < 0)
+                    goto err;
                 expect_opn = false;
                 continue;
             }
@@ -826,20 +907,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                             goto err;
                         }
 
-                        if (result == NULL) {
-                            result = lit;
-                        } else {
-                            struct fh_p_expr *concat = new_expr(p, tok.loc, EXPR_BIN_OP, 0);
-                            if (!concat) {
-                                fh_free_expr(lit);
-                                fh_free_expr(result);
-                                goto err;
-                            }
-                            concat->data.bin_op.op = '+';
-                            concat->data.bin_op.left = result;
-                            concat->data.bin_op.right = lit;
-                            result = concat;
-                        }
+                        if (append_piece(p, tok.loc, &result, lit) < 0)
+                            goto err;
                     }
                     break;
                 }
@@ -860,20 +929,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                         goto err;
                     }
 
-                    if (result == NULL) {
-                        result = lit;
-                    } else {
-                        struct fh_p_expr *concat = new_expr(p, tok.loc, EXPR_BIN_OP, 0);
-                        if (!concat) {
-                            fh_free_expr(lit);
-                            fh_free_expr(result);
-                            goto err;
-                        }
-                        concat->data.bin_op.op = '+';
-                        concat->data.bin_op.left = result;
-                        concat->data.bin_op.right = lit;
-                        result = concat;
-                    }
+                    if (append_piece(p, tok.loc, &result, lit) < 0)
+                        goto err;
                 }
 
                 // Find matching }
@@ -935,20 +992,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 expr->data.var = sym_id;
 
                 // Add expression to result
-                if (result == NULL) {
-                    result = expr;
-                } else {
-                    struct fh_p_expr *concat = new_expr(p, tok.loc, EXPR_BIN_OP, 0);
-                    if (!concat) {
-                        fh_free_expr(expr);
-                        fh_free_expr(result);
-                        goto err;
-                    }
-                    concat->data.bin_op.op = '+';
-                    concat->data.bin_op.left = result;
-                    concat->data.bin_op.right = expr;
-                    result = concat;
-                }
+                if (append_piece(p, tok.loc, &result, expr) < 0)
+                    goto err;
 
                 current = expr_end + 1;
             }
@@ -969,7 +1014,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
 
             free(interp_copy);
             interp_copy = NULL;
-            push_opn(&opns, result);
+            if (push_operand(p, &opns, result) < 0)
+                goto err;
             expect_opn = false;
             continue;
         }
@@ -1009,6 +1055,7 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                     goto err;
                 }
                 opr_stack_free(oprs);
+                p->depth--;
                 return ret;
             }
         }
@@ -1030,6 +1077,7 @@ err:
     free(interp_copy);
     fh_free_expr_list(opns);
     opr_stack_free(oprs);
+    p->depth--;
     return NULL;
 }
 
@@ -1252,131 +1300,151 @@ err:
     return NULL;
 }
 
-
-static struct fh_p_stmt *parse_stmt(struct fh_parser *p) {
+/*
+ * break; or continue;, after the keyword, into stmt. Without its ';' it is an
+ * error. The error used to be set and the statement kept anyway, with the
+ * token in the ';''s place dropped: `break print(i);` ran as `break; (i);`.
+ */
+static int parse_stmt_jump(struct fh_parser *p, struct fh_p_stmt *stmt, enum fh_stmt_type type) {
     struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_punct(&tok, ';')) {
+        fh_parse_error_expected(p, tok.loc, "';'");
+        return -1;
+    }
+    stmt->type = type;
+    return 0;
+}
 
+/* let name [= expr] ;, after the 'let', into stmt. */
+static int parse_stmt_let(struct fh_parser *p, struct fh_p_stmt *stmt) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_symbol(&tok)) {
+        fh_parse_error_expected(p, tok.loc, "variable name");
+        return -1;
+    }
+    stmt->data.decl.var = tok.data.symbol_id;
+
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (tok_is_punct(&tok, ';')) {
+        stmt->data.decl.val = NULL;
+    } else if (tok_is_op(&tok, "=")) {
+        stmt->data.decl.val = parse_expr(p, true, ";");
+        if (!stmt->data.decl.val)
+            return -1;
+    } else {
+        fh_parse_error_expected(p, tok.loc, "'=' or ';'");
+        return -1;
+    }
+    stmt->type = STMT_VAR_DECL;
+    return 0;
+}
+
+/* return [expr] ;, after the 'return', into stmt. */
+static int parse_stmt_return(struct fh_parser *p, struct fh_p_stmt *stmt) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    stmt->data.ret.val = NULL;
+    if (!tok_is_punct(&tok, ';')) {
+        unget_token(p, &tok);
+        stmt->data.ret.val = parse_expr(p, true, ";");
+        if (!stmt->data.ret.val)
+            return -1;
+    }
+    stmt->type = STMT_RETURN;
+    return 0;
+}
+
+/*
+ * A statement that is not an if or a loop, from tok, its first token, into
+ * stmt. stmt keeps the type STMT_NONE until it is whole, so on an error it
+ * owns nothing and the caller only has to free it.
+ */
+static int parse_simple_stmt(struct fh_parser *p, struct fh_token *tok, struct fh_p_stmt *stmt) {
+    if (tok_is_punct(tok, ';')) {
+        stmt->type = STMT_EMPTY;
+        return 0;
+    }
+    if (tok_is_keyword(tok, KW_BREAK))
+        return parse_stmt_jump(p, stmt, STMT_BREAK);
+    if (tok_is_keyword(tok, KW_CONTINUE))
+        return parse_stmt_jump(p, stmt, STMT_CONTINUE);
+    if (tok_is_keyword(tok, KW_LET))
+        return parse_stmt_let(p, stmt);
+    if (tok_is_keyword(tok, KW_RETURN))
+        return parse_stmt_return(p, stmt);
+    if (tok_is_punct(tok, '{')) {
+        unget_token(p, tok);
+        if (!parse_block(p, tok, &stmt->data.block))
+            return -1;
+        stmt->type = STMT_BLOCK;
+        return 0;
+    }
+    unget_token(p, tok);
+    stmt->data.expr = parse_expr(p, true, ";");
+    if (!stmt->data.expr)
+        return -1;
+    stmt->type = STMT_EXPR;
+    return 0;
+}
+
+/* A statement, from its first token on. */
+static struct fh_p_stmt *parse_any_stmt(struct fh_parser *p) {
+    struct fh_token tok;
     if (get_token(p, &tok) < 0)
         return NULL;
 
-    // if
-    if (tok_is_keyword(&tok, KW_IF)) {
+    if (tok_is_keyword(&tok, KW_IF))
         return parse_stmt_if(p);
-    }
-
-    // elif
-    if (tok_is_keyword(&tok, KW_ELIF)) {
-        fh_parse_error_expected(p, tok.loc, "stray 'elif'");
-    }
-
-    // while
-    if (tok_is_keyword(&tok, KW_WHILE)) {
+    // An elif that does not follow an if's statement. The error was set and
+    // then lost: the elif was parsed again as an expression.
+    if (tok_is_keyword(&tok, KW_ELIF))
+        return fh_parse_error(p, tok.loc, "'elif' without a previous 'if'");
+    if (tok_is_keyword(&tok, KW_WHILE))
         return parse_stmt_while(p);
-    }
-
-    // repeat
-    if (tok_is_keyword(&tok, KW_REPEAT)) {
+    if (tok_is_keyword(&tok, KW_REPEAT))
         return parse_stmt_repeat(p);
-    }
-
-    // for
-    if (tok_is_keyword(&tok, KW_FOR)) {
+    if (tok_is_keyword(&tok, KW_FOR))
         return parse_stmt_for(p);
-    }
 
     struct fh_p_stmt *stmt = new_stmt(p, tok.loc, STMT_NONE, 0);
     if (!stmt)
         return NULL;
-
-    // ;
-    if (tok_is_punct(&tok, ';')) {
-        stmt->type = STMT_EMPTY;
-        return stmt;
-    }
-
-    // break;
-    if (tok_is_keyword(&tok, KW_BREAK)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (!tok_is_punct(&tok, ';'))
-            fh_parse_error_expected(p, tok.loc, "';'");
-        stmt->type = STMT_BREAK;
-        return stmt;
-    }
-
-    // continue;
-    if (tok_is_keyword(&tok, KW_CONTINUE)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (!tok_is_punct(&tok, ';'))
-            fh_parse_error_expected(p, tok.loc, "';'");
-        stmt->type = STMT_CONTINUE;
-        return stmt;
-    }
-
-    // let name [= expr] ;
-    if (tok_is_keyword(&tok, KW_LET)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (!tok_is_symbol(&tok)) {
-            fh_parse_error_expected(p, tok.loc, "variable name");
-            goto err;
-        }
-        stmt->data.decl.var = tok.data.symbol_id;
-
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (tok_is_punct(&tok, ';')) {
-            stmt->data.decl.val = NULL;
-        } else if (tok_is_op(&tok, "=")) {
-            stmt->data.decl.val = parse_expr(p, true, ";");
-            if (!stmt->data.decl.val) {
-                goto err;
-            }
-        } else {
-            fh_parse_error_expected(p, tok.loc, "'=' or ';'");
-            goto err;
-        }
-        stmt->type = STMT_VAR_DECL;
-        return stmt;
-    }
-
-    // { ... }
-    if (tok_is_punct(&tok, '{')) {
-        unget_token(p, &tok);
-        if (!parse_block(p, &tok, &stmt->data.block))
-            goto err;
-        stmt->type = STMT_BLOCK;
-        return stmt;
-    }
-
-    // return [expr] ;
-    if (tok_is_keyword(&tok, KW_RETURN)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (tok_is_punct(&tok, ';')) {
-            stmt->data.ret.val = NULL;
-        } else {
-            unget_token(p, &tok);
-            stmt->data.ret.val = parse_expr(p, true, ";");
-            if (!stmt->data.ret.val)
-                goto err;
-        }
-        stmt->type = STMT_RETURN;
-        return stmt;
-    }
-
-    // expr ;
-    unget_token(p, &tok);
-    stmt->data.expr = parse_expr(p, true, ";");
-    if (!stmt->data.expr)
+    if (parse_simple_stmt(p, &tok, stmt) < 0)
         goto err;
-    stmt->type = STMT_EXPR;
     return stmt;
 
 err:
     free(stmt);
     return NULL;
+}
+
+/* A statement a level deeper than the one it is in, if any. */
+static struct fh_p_stmt *parse_stmt(struct fh_parser *p) {
+    if (enter_nesting(p) < 0)
+        return NULL;
+    struct fh_p_stmt *stmt = parse_any_stmt(p);
+    p->depth--;
+    if (stmt && check_stmt_height(p, stmt) < 0) {
+        fh_free_stmt(stmt);
+        return NULL;
+    }
+    return stmt;
+}
+
+/* Appends stmt to block, or frees it: a statement vec_push() could not add was
+ * left behind. */
+static int push_stmt(struct fh_parser *p, struct fh_p_stmt_block *block, struct fh_p_stmt *stmt) {
+    if (vec_push(&block->stmt_vector, stmt) == 0)
+        return 0;
+    fh_parse_error_oom(p, stmt->loc);
+    fh_free_stmt(stmt);
+    return -1;
 }
 
 static struct fh_p_stmt_block *parse_block_after_first_token(
@@ -1391,8 +1459,8 @@ static struct fh_p_stmt_block *parse_block_after_first_token(
         }
         if (tok_is_punct(tok, ';')) {
             struct fh_p_stmt *stmt = new_stmt(p, tok->loc, STMT_EMPTY, 0);
-            if (!stmt) goto err;
-            vec_push(&block->stmt_vector, stmt);
+            if (!stmt || push_stmt(p, block, stmt) < 0)
+                goto err;
             return block;
         }
     } else {
@@ -1410,9 +1478,8 @@ static struct fh_p_stmt_block *parse_block_after_first_token(
 
         unget_token(p, tok);
         struct fh_p_stmt *stmt = parse_stmt(p);
-        if (!stmt)
+        if (!stmt || push_stmt(p, block, stmt) < 0)
             goto err;
-        vec_push(&block->stmt_vector, stmt);
     }
 
     return block;
@@ -1429,138 +1496,154 @@ static struct fh_p_stmt_block *parse_block(struct fh_parser *p, struct fh_token 
     return parse_block_after_first_token(p, tok, block, /*allow_semicolon=*/true);
 }
 
-static struct fh_p_expr *parse_func(struct fh_parser *p) {
-    struct fh_token tok;
+/* A function definition's parameters, while they are parsed: n names, and
+ * the default value of each, or NULL. */
+struct func_params {
+    fh_symbol_id names[FH_MAX_FUNC_PARAMS];
+    struct fh_p_expr *defaults[FH_MAX_FUNC_PARAMS];
+    int n;
+};
 
-    // by default, we force all functions to have "()"
-    bool opt_paranthesis = false;
+static void free_func_params(struct func_params *params) {
+    for (int i = 0; i < params->n; i++)
+        fh_free_expr(params->defaults[i]);
+    params->n = 0;
+}
 
-    if (get_token(p, &tok) < 0)
-        return NULL;
-    if (!tok_is_punct(&tok, '(')) {
-        opt_paranthesis = true;
-        unget_token(p, &tok);
+/* One parameter, name [= default], from tok, its name; leaves the token after
+ * it in tok. Once a parameter has a default, all after it must have one. */
+static int parse_param(struct fh_parser *p, struct fh_token *tok, struct func_params *params) {
+    if (!tok_is_symbol(tok)) {
+        fh_parse_error_expected(p, tok->loc, "name");
+        return -1;
     }
-    if (get_token(p, &tok) < 0 && !opt_paranthesis)
-        return NULL;
-    fh_symbol_id params[64];
-    struct fh_p_expr *defaults[64];
-    int n_params = 0;
-    bool has_defaults = false;
-
-    // Initialize defaults array
-    for (int i = 0; i < 64; i++) {
-        defaults[i] = NULL;
+    if (params->n >= FH_MAX_FUNC_PARAMS) {
+        fh_parse_error(p, tok->loc, "too many parameters");
+        return -1;
     }
+    const int i = params->n++;
+    params->names[i] = tok->data.symbol_id;
+    params->defaults[i] = NULL;
 
-    // Until `func` exists, an error frees the default values parsed so far
-    // (err_defaults); after, freeing `func` frees them with it (err_func).
-    struct fh_p_expr *func = NULL;
+    if (get_token(p, tok) < 0)
+        return -1;
+    if (tok_is_op(tok, "=")) {
+        params->defaults[i] = parse_expr(p, false, ",)");
+        if (!params->defaults[i] || get_token(p, tok) < 0)
+            return -1;
+    } else if (i > 0 && params->defaults[i - 1]) {
+        fh_parse_error(p, tok->loc, "non-default parameter follows default parameter");
+        return -1;
+    }
+    return 0;
+}
 
-    if (!tok_is_punct(&tok, ')') && !opt_paranthesis) {
-        while (1) {
-            if (!tok_is_symbol(&tok)) {
-                fh_parse_error_expected(p, tok.loc, "name");
-                goto err_defaults;
-            }
-            if (n_params >= ARRAY_SIZE(params)) {
-                fh_parse_error(p, tok.loc, "too many parameters");
-                goto err_defaults;
-            }
-            params[n_params] = tok.data.symbol_id;
-
-            if (get_token(p, &tok) < 0)
-                goto err_defaults;
-
-            // Check for default value
-            if (tok_is_op(&tok, "=")) {
-                has_defaults = true;
-                // Parse default value expression
-                struct fh_p_expr *default_val = parse_expr(p, false, ",)");
-                if (!default_val)
-                    goto err_defaults;
-                defaults[n_params] = default_val;
-
-                if (get_token(p, &tok) < 0)
-                    goto err_defaults;
-            } else if (has_defaults) {
-                // Once we have a default parameter, all following must have defaults
-                fh_parse_error(p, tok.loc, "non-default parameter follows default parameter");
-                goto err_defaults;
-            }
-
-            n_params++;
-
-            if (tok_is_punct(&tok, ')'))
-                break;
-            if (!tok_is_punct(&tok, ',')) {
-                fh_parse_error_expected(p, tok.loc, "')' or ','");
-                goto err_defaults;
-            }
-            if (get_token(p, &tok) < 0)
-                goto err_defaults;
+/* The parameters after the '(', up to the ')', which is left in tok. On an
+ * error it frees the default values parsed so far. */
+static int parse_params(struct fh_parser *p, struct fh_token *tok, struct func_params *params) {
+    params->n = 0;
+    if (get_token(p, tok) < 0)
+        return -1;
+    if (tok_is_punct(tok, ')'))
+        return 0;
+    while (true) {
+        if (parse_param(p, tok, params) < 0)
+            break;
+        if (tok_is_punct(tok, ')'))
+            return 0;
+        if (!tok_is_punct(tok, ',')) {
+            fh_parse_error_expected(p, tok->loc, "')' or ','");
+            break;
         }
+        if (get_token(p, tok) < 0)
+            break;
     }
+    free_func_params(params);
+    return -1;
+}
 
-    // Allocate space for params and default_values array
-    size_t extra_size = n_params * sizeof(fh_symbol_id) + n_params * sizeof(struct fh_p_expr *);
-    func = new_expr(p, tok.loc, EXPR_FUNC, extra_size);
-    if (!func)
-        goto err_defaults;
-    func->data.func.n_params = n_params;
+/* A function with params, which it takes over, no docstring and an empty
+ * body: fh_free_expr() can free it whatever is parsed into it after. */
+static struct fh_p_expr *new_func(struct fh_parser *p, struct fh_src_loc loc,
+                                  struct func_params *params) {
+    const size_t n = (size_t)params->n;
+    const size_t extra_size = n * sizeof(fh_symbol_id) + n * sizeof(struct fh_p_expr *);
+    struct fh_p_expr *func = new_expr(p, loc, EXPR_FUNC, extra_size);
+    if (!func) {
+        free_func_params(params);
+        return NULL;
+    }
+    func->data.func.n_params = params->n;
     // Place pointers first. An odd count of 32-bit symbols would otherwise
     // leave the pointer array misaligned on 64-bit hosts.
     func->data.func.default_values = (struct fh_p_expr **)(func + 1);
-    func->data.func.params = (fh_symbol_id *)(func->data.func.default_values + n_params);
-    memcpy(func->data.func.params, params, n_params * sizeof(*params));
-    memcpy(func->data.func.default_values, defaults, n_params * sizeof(*defaults));
+    func->data.func.params = (fh_symbol_id *)(func->data.func.default_values + n);
+    memcpy(func->data.func.params, params->names, n * sizeof(*params->names));
+    memcpy(func->data.func.default_values, params->defaults, n * sizeof(*params->defaults));
+    func->data.func.doc_string = NULL;
     vec_init(&func->data.func.body.stmt_vector);
+    return func;
+}
 
-    if (!opt_paranthesis && get_token(p, &tok) < 0)
-        goto err_func;
-
-    /*
-     * Here we're looking for a docstring
-     * then we advance to parse the block '{}'.
-     */
-    if (tok_is_punct(&tok, ':')) {
-        if (get_token(p, &tok) < 0)
-            goto err_func;
-        if (tok.type != TOK_STRING) {
-            fh_parse_error(p, tok.loc, "Expected string after ':'");
-            goto err_func;
-        }
-
-        const char *doc = fh_get_ast_string(p->ast, tok.data.str);
-        size_t len = strlen(doc) + 1;
-        func->data.func.doc_string = malloc(len);
-        if (!func->data.func.doc_string) {
-            fh_parse_error_oom(p, tok.loc);
-            goto err_func;
-        }
-        strcpy(func->data.func.doc_string, doc);
-    } else {
-        func->data.func.doc_string = NULL;
-        if (!opt_paranthesis) {
-            unget_token(p, &tok);
-        }
+/* The docstring after a function's ':', into func. */
+static int parse_doc_string(struct fh_parser *p, struct fh_p_expr *func) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_string(&tok)) {
+        fh_parse_error(p, tok.loc, "Expected string after ':'");
+        return -1;
     }
+    const char *doc = fh_get_ast_string(p->ast, tok.data.str);
+    const size_t size = strlen(doc) + 1;
+    func->data.func.doc_string = malloc(size);
+    if (!func->data.func.doc_string) {
+        fh_parse_error_oom(p, tok.loc);
+        return -1;
+    }
+    memcpy(func->data.func.doc_string, doc, size);
+    return 0;
+}
+
+/*
+ * A function after its 'fn' (and name): (params) [: "docstring"] {body}. The
+ * parentheses may be left out before a docstring: fn: "doc" {...}. Anything
+ * else in their place is an error. It used to be dropped, so `fn {{...}`
+ * parsed, as a function whose body was the inner block.
+ *
+ * A named function's body may be a ';', for none. A function in an expression
+ * must have its braces: it took the ';' that ended the statement, as in
+ * `let f = fn();`, and the parse failed at the next statement.
+ */
+static struct fh_p_expr *parse_func(struct fh_parser *p, bool is_named) {
+    struct fh_token tok;
+    struct func_params params;
+    params.n = 0;
 
     if (get_token(p, &tok) < 0)
-        goto err_func;
+        return NULL;
+    const bool has_parens = tok_is_punct(&tok, '(');
+    if (has_parens && parse_params(p, &tok, &params) < 0)
+        return NULL;
+    struct fh_p_expr *func = new_func(p, tok.loc, &params);
+    if (!func)
+        return NULL;
 
-    // on failure the block frees its statements and is left empty
-    if (!parse_block_after_first_token(p, &tok, &func->data.func.body, /*allow_semicolon=*/true))
-        goto err_func;
+    if (has_parens && get_token(p, &tok) < 0)
+        goto err;
+    if (tok_is_punct(&tok, ':')) {
+        if (parse_doc_string(p, func) < 0 || get_token(p, &tok) < 0)
+            goto err;
+    } else if (!has_parens) {
+        fh_parse_error_expected(p, tok.loc, "'('");
+        goto err;
+    }
+    if (!parse_block_after_first_token(p, &tok, &func->data.func.body, is_named))
+        goto err;
     return func;
 
-err_defaults:
-    for (int i = 0; i < ARRAY_SIZE(defaults); i++)
-        fh_free_expr(defaults[i]);
-    return NULL;
-
-err_func:
-    fh_free_expr(func); // its default values and docstring too
+err:
+    fh_free_expr(func);
     return NULL;
 }
 
@@ -1575,11 +1658,11 @@ static struct fh_p_named_func *parse_named_func(struct fh_parser *p) {
 
     struct fh_p_named_func *func = fh_new_named_func(p->ast, tok.loc);
     if (!func)
-        return NULL;
+        return fh_parse_error_oom(p, tok.loc);
     func->name = tok.data.symbol_id;
 
     // rest of function
-    func->func = parse_func(p);
+    func->func = parse_func(p, true);
     if (!func->func) {
         free(func);
         return NULL;
@@ -1595,9 +1678,10 @@ static int new_input(struct fh_parser *p, struct fh_src_loc loc, struct fh_input
         fh_close_input(in);
         return -1;
     }
+    // It fails only out of memory.
     struct fh_tokenizer *t = fh_new_tokenizer(p->prog, in, p->ast, &p->tmp_buf, (uint16_t) file_id);
     if (!t) {
-        fh_parse_error(p, loc, "can't create tokenizer for '%s'", fh_get_input_filename(in));
+        fh_parse_error_oom(p, loc);
         fh_close_input(in);
         return -1;
     }
@@ -1615,8 +1699,21 @@ static int process_include(struct fh_parser *p) {
         return -1;
     }
 
+    int depth = 0;
+    for (const struct fh_tokenizer *t = p->tokenizer; t != NULL; t = t->next)
+        depth++;
+    if (depth >= FH_MAX_INCLUDE_DEPTH) {
+        fh_parse_error(p, tok.loc, "include nested too deep");
+        return -1;
+    }
+
     const char *filename = fh_get_token_string(p->ast, &tok);
+    errno = 0;
     struct fh_input *in = fh_open_input(p->tokenizer->in, filename);
+    if (!in && errno == ENOMEM) {
+        fh_parse_error_oom(p, tok.loc);
+        return -1;
+    }
     if (!in) {
         fh_parse_error(p, tok.loc, "can't open file '%s'", filename);
         return -1;
@@ -1670,14 +1767,72 @@ int fh_parse_function_body(struct fh_parser *p, struct fh_ast *ast, struct fh_in
             return 0;
         unget_token(p, &tok);
         struct fh_p_stmt *stmt = parse_stmt(p);
-        if (!stmt)
+        if (!stmt || push_stmt(p, body, stmt) < 0)
             return -1;
-        if (vec_push(&body->stmt_vector, stmt) != 0) {
-            fh_parse_error_oom(p, stmt->loc);
-            fh_free_stmt(stmt);
-            return -1;
-        }
     }
+}
+
+/* let name = expr; at the top of a file, after the 'let': a global variable.
+ * On an error it frees the variable, one vec_push() could not add too. */
+static int parse_global_var(struct fh_parser *p, struct fh_src_loc loc) {
+    struct fh_p_global_var *var = fh_new_global_var(p->ast, loc);
+    if (!var) {
+        fh_parse_error_oom(p, loc);
+        return -1;
+    }
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        goto err;
+    if (!tok_is_symbol(&tok)) {
+        fh_parse_error_expected(p, tok.loc, "variable name");
+        goto err;
+    }
+    var->name = tok.data.symbol_id;
+
+    if (get_token(p, &tok) < 0)
+        goto err;
+    if (!tok_is_op(&tok, "=")) {
+        fh_parse_error_expected(p, tok.loc, "'='");
+        goto err;
+    }
+    // parse_expr() with consume_stop=true takes the ';' too
+    var->init_val = parse_expr(p, true, ";");
+    if (!var->init_val)
+        goto err;
+    if (vec_push(p->ast->global_vars_vector, var) != 0) {
+        fh_parse_error_oom(p, loc);
+        goto err;
+    }
+    return 0;
+
+err:
+    fh_free_global_var(var);
+    return -1;
+}
+
+/* fn name(...) {...} at the top of a file, after the 'fn'. */
+static int parse_global_func(struct fh_parser *p) {
+    struct fh_p_named_func *func = parse_named_func(p);
+    if (!func)
+        return -1;
+    if (vec_push(p->ast->func_vector, func) != 0) {
+        fh_parse_error_oom(p, func->loc);
+        fh_free_named_func(func);
+        return -1;
+    }
+    return 0;
+}
+
+/* What a file has at the top: functions, global variables and includes. */
+static int parse_top_level(struct fh_parser *p, struct fh_token *tok) {
+    if (tok_is_keyword(tok, KW_FUNCTION))
+        return parse_global_func(p);
+    if (tok_is_keyword(tok, KW_LET))
+        return parse_global_var(p, tok->loc);
+    if (tok_is_keyword(tok, KW_INCLUDE))
+        return process_include(p);
+    fh_parse_error(p, tok->loc, "unexpected '%s'", fh_dump_token(p->ast, tok));
+    return -1;
 }
 
 int fh_parse(struct fh_parser *p, struct fh_ast *ast, struct fh_input *in) {
@@ -1688,70 +1843,12 @@ int fh_parse(struct fh_parser *p, struct fh_ast *ast, struct fh_input *in) {
         return -1;
 
     struct fh_token tok;
-    while (1) {
+    while (true) {
         if (get_token(p, &tok) < 0)
             return -1;
-
         if (tok_is_eof(&tok))
-            break;
-
-        if (tok_is_keyword(&tok, KW_FUNCTION)) {
-            struct fh_p_named_func *func = parse_named_func(p);
-            if (!func)
-                return -1;
-            vec_push(p->ast->func_vector, func);
-            continue;
-        }
-        if (tok_is_keyword(&tok, KW_LET)) {
-            // Parse global variable: let name = value;
-            struct fh_p_global_var *var = fh_new_global_var(p->ast, tok.loc);
-            if (!var) {
-                fh_parse_error_oom(p, tok.loc);
-                return -1;
-            }
-
-            // Variable name
-            if (get_token(p, &tok) < 0) {
-                fh_free_global_var(var);
-                return -1;
-            }
-            if (!tok_is_symbol(&tok)) {
-                fh_free_global_var(var);
-                fh_parse_error_expected(p, tok.loc, "variable name");
-                return -1;
-            }
-            var->name = tok.data.symbol_id;
-
-            // '=' sign
-            if (get_token(p, &tok) < 0) {
-                fh_free_global_var(var);
-                return -1;
-            }
-            if (!tok_is_op(&tok, "=")) {
-                fh_free_global_var(var);
-                fh_parse_error_expected(p, tok.loc, "'='");
-                return -1;
-            }
-
-            // Initial value expression (parse_expr with consume_stop=true will consume the semicolon)
-            var->init_val = parse_expr(p, true, ";");
-            if (!var->init_val) {
-                fh_free_global_var(var);
-                return -1;
-            }
-
-            vec_push(p->ast->global_vars_vector, var);
-            continue;
-        }
-        if (tok_is_keyword(&tok, KW_INCLUDE)) {
-            if (process_include(p) < 0)
-                return -1;
-            continue;
-        }
-
-        fh_parse_error(p, tok.loc, "unexpected '%s'", fh_dump_token(p->ast, &tok));
-        return -1;
+            return 0;
+        if (parse_top_level(p, &tok) < 0)
+            return -1;
     }
-
-    return 0;
 }

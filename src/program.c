@@ -362,6 +362,7 @@ fh_c_func fh_get_c_func_by_name(struct fh_program *prog, const char *name) {
     return cf ? cf->func : NULL;
 }
 
+/* Returns -1 out of memory: map_set() failed, and the function was not added. */
 int fh_add_global_func(struct fh_program *prog, struct fh_closure *closure) {
     struct fh_closure **val = (struct fh_closure **) map_get(&prog->global_funcs_map,
                                                              GET_OBJ_STRING_DATA(closure->func_def->name));
@@ -369,8 +370,12 @@ int fh_add_global_func(struct fh_program *prog, struct fh_closure *closure) {
         *val = closure;
         return 0;
     }
-    map_set(&prog->global_funcs_map, GET_OBJ_STRING_DATA(closure->func_def->name), closure);
-    return 0;
+    return map_set(&prog->global_funcs_map, GET_OBJ_STRING_DATA(closure->func_def->name), closure);
+}
+
+/* Takes the function called name out of the program, if it is there. */
+void fh_remove_global_func(struct fh_program *prog, const char *name) {
+    map_remove(&prog->global_funcs_map, name);
 }
 
 int fh_get_num_global_funcs(struct fh_program *prog) {
@@ -420,11 +425,22 @@ int fh_add_global_var(struct fh_program *prog, const char *name, struct fh_value
         // Free old value and replace
         free(*existing);
         *existing = stored_val;
-    } else {
-        // Add new entry
-        map_set(&prog->global_vars_map, name, stored_val);
+    } else if (map_set(&prog->global_vars_map, name, stored_val) < 0) {
+        // Out of memory: the value was left behind, and the variable reported
+        // added when it was not.
+        free(stored_val);
+        return -1;
     }
     return 0;
+}
+
+/* Takes the global variable called name out of the program, if it is there. */
+void fh_remove_global_var(struct fh_program *prog, const char *name) {
+    struct fh_value **slot = map_get(&prog->global_vars_map, name);
+    if (!slot)
+        return;
+    free(*slot);
+    map_remove(&prog->global_vars_map, name);
 }
 
 struct fh_value *fh_get_global_var(struct fh_program *prog, const char *name) {
@@ -489,9 +505,11 @@ int fh_compile_function_body(struct fh_program *prog, struct fh_input *in, const
      * fh_get_error() renders the traceback from. */
     if (prog->globals_init) {
         const int r = fh_call_vm_function(&prog->vm, prog->globals_init, NULL, 0, NULL);
+        // Whatever happened. Left there after an initializer failed, it ran
+        // again, and failed again, after every later chunk.
+        prog->globals_init = NULL;
         if (r < 0)
             return -1;
-        prog->globals_init = NULL;
     }
 
     return 0;

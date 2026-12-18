@@ -88,6 +88,7 @@ struct fh_p_stmt {
     enum fh_stmt_type type;
     struct fh_src_loc loc;
     struct fh_p_stmt *next;
+    int height; /* see fh_update_stmt_height() */
 
     union {
         struct fh_p_stmt_decl decl;
@@ -182,6 +183,7 @@ struct fh_p_expr {
     enum fh_expr_type type;
     struct fh_src_loc loc;
     struct fh_p_expr *next;
+    int height; /* see fh_update_expr_height() */
 
     union {
         fh_symbol_id var;
@@ -254,6 +256,10 @@ struct fh_p_named_func *fh_new_named_func(struct fh_ast *ast, struct fh_src_loc 
 struct fh_p_global_var *fh_new_global_var(struct fh_ast *ast, struct fh_src_loc loc);
 
 int fh_expr_list_size(struct fh_p_expr *list);
+
+int fh_update_expr_height(struct fh_p_expr *expr);
+
+int fh_update_stmt_height(struct fh_p_stmt *stmt);
 
 int fh_stmt_list_size(struct fh_p_stmt *list);
 

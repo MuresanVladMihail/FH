@@ -3523,67 +3523,61 @@ static struct fh_map *std_namespace_child(struct fh_program *prog, struct fh_map
     return map;
 }
 
+/* func in the map of namespace i, root, if it is named after it: math_sin as
+ * math.sin, io_tar_open as io.tar.open. */
+static int add_std_member(struct fh_program *prog, struct fh_map *root, int i,
+                          const struct fh_named_c_func *func) {
+    const char *parent = std_namespaces[i];
+    const char *sep = strchr(func->name, '_');
+    if (!sep || strlen(parent) != (size_t)(sep - func->name) ||
+        strncmp(func->name, parent, (size_t)(sep - func->name)) != 0)
+        return 0;
+
+    struct fh_map *target = root;
+    const char *field = sep + 1;
+    for (int k = 0; k < ARRAY_SIZE(std_families); k++) {
+        const size_t len = strlen(std_families[k].name);
+        if (strcmp(parent, std_families[k].parent) == 0 &&
+            strncmp(field, std_families[k].name, len) == 0 && field[len] == '_') {
+            target = std_namespace_child(prog, root, std_families[k].name);
+            if (!target)
+                return -1;
+            field += len + 1;
+            break;
+        }
+    }
+
+    struct fh_string *key_str = fh_make_string(prog, true, field);
+    if (!key_str)
+        return -1;
+    struct fh_value key = {.type = FH_VAL_STRING, .data.obj = key_str};
+    struct fh_value fn = fh_new_c_func(func->func);
+    return fh_add_map_object_entry(prog, target, &key, &fn);
+}
+
+/* Namespace i, as a global variable: a map of the functions named after it.
+ * What it makes stays pinned until the caller restores the pin state. */
+static int add_std_namespace(struct fh_program *prog, int i) {
+    struct fh_map *root = fh_make_map(prog, true);
+    if (!root)
+        return -1;
+    struct fh_value val = {.type = FH_VAL_MAP, .data.obj = root};
+    if (fh_add_global_var(prog, std_namespaces[i], &val) < 0)
+        return -1;
+    for (int f = 0; f < fh_std_c_funcs_len; f++)
+        if (add_std_member(prog, root, i, &fh_std_c_funcs[f]) < 0)
+            return -1;
+    return 0;
+}
+
 int fh_add_std_namespaces(struct fh_program *prog) {
     const int pin_state = fh_get_pin_state(prog);
-    struct fh_map *roots[ARRAY_SIZE(std_namespaces)];
-
-    for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
-        roots[i] = fh_make_map(prog, true);
-        if (!roots[i])
-            goto oom;
-        struct fh_value val = { .type = FH_VAL_MAP, .data.obj = roots[i] };
-        if (fh_add_global_var(prog, std_namespaces[i], &val) < 0)
-            goto oom;
-    }
-
-    for (int f = 0; f < fh_std_c_funcs_len; f++) {
-        const char *name = fh_std_c_funcs[f].name;
-        const char *sep = strchr(name, '_');
-        if (!sep)
-            continue;
-
-        struct fh_map *target = NULL;
-        const char *parent = NULL;
-        for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
-            if (strlen(std_namespaces[i]) == (size_t) (sep - name) &&
-                strncmp(name, std_namespaces[i], sep - name) == 0) {
-                target = roots[i];
-                parent = std_namespaces[i];
-                break;
-            }
-        }
-        if (!target)
-            continue;
-
-        const char *field = sep + 1;
-        for (int i = 0; i < ARRAY_SIZE(std_families); i++) {
-            const size_t len = strlen(std_families[i].name);
-            if (strcmp(parent, std_families[i].parent) == 0 &&
-                strncmp(field, std_families[i].name, len) == 0 && field[len] == '_') {
-                target = std_namespace_child(prog, target, std_families[i].name);
-                if (!target)
-                    goto oom;
-                field += len + 1;
-                break;
-            }
-        }
-
-        struct fh_string *key_str = fh_make_string(prog, true, field);
-        if (!key_str)
-            goto oom;
-        struct fh_value key = { .type = FH_VAL_STRING, .data.obj = key_str };
-        struct fh_value fn = fh_new_c_func(fh_std_c_funcs[f].func);
-        if (fh_add_map_object_entry(prog, target, &key, &fn) < 0)
-            goto oom;
-    }
-
+    int ret = 0;
+    for (int i = 0; ret == 0 && i < ARRAY_SIZE(std_namespaces); i++)
+        ret = add_std_namespace(prog, i);
     // The global variables are roots from here on.
     fh_restore_pin_state(prog, pin_state);
-    return 0;
-
-oom:
-    fh_restore_pin_state(prog, pin_state);
-    return fh_set_error(prog, "out of memory");
+    return ret == 0 ? 0 : fh_set_error(prog, "out of memory");
 }
 
 /*
@@ -3613,3 +3607,21 @@ void fh_claim_std_namespace(struct fh_program *prog, const char *name) {
     }
 }
 
+/*
+ * Puts back each namespace claimed since claimed, the earlier
+ * std_namespaces_claimed. A chunk that declared a global or a function with a
+ * namespace's name failed to compile and took the declaration out again
+ * (undeclare() in compiler.c): the namespace was gone with it, and math.sin
+ * with it, for the chunks compiled after. Out of memory, it stays gone.
+ */
+void fh_unclaim_std_namespaces(struct fh_program *prog, unsigned claimed) {
+    const int pin_state = fh_get_pin_state(prog);
+    for (int i = 0; i < ARRAY_SIZE(std_namespaces); i++) {
+        const unsigned bit = 1u << i;
+        if ((prog->std_namespaces_claimed & bit) && !(claimed & bit)) {
+            prog->std_namespaces_claimed &= ~bit;
+            add_std_namespace(prog, i);
+        }
+    }
+    fh_restore_pin_state(prog, pin_state);
+}

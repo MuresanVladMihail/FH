@@ -49,10 +49,29 @@ Key test categories:
   `run_tests.sh`, `run_tests_release.sh` and `make test-suite` run them after the
   `.fh` tests. They need a POSIX shell and `fh`, nothing else (no `tar`), so
   they run under MSYS2 on Windows too.
+- `tests/test_parse_errors.sh` - a malformed program for each parser error,
+  through `fh -e` and as a file: each must fail with its own message and
+  location, and leak nothing. A new parser error path gets a case there; on
+  Linux under ASan, LeakSanitizer catches one that leaves what it built
+  behind, and a check catches one that reports an error and parses on.
+  Nesting deeper than `FH_MAX_NESTING` (200, `src/parser.c`) is an error, as
+  are includes deeper than `FH_MAX_INCLUDE_DEPTH`: the parser and the
+  compiler recurse once a level, and the cases there run at the limit with a
+  1 MB stack.
+  `tests/test_parse_error_paths.fh` compiles every prefix of one program.
 - `tests/embed/test_run_pack.c` - `fh_run_pack()` and `fh_run_string()` called
-  from C, as a host such as CLove calls them. `make test-embed` links it from
-  the objects `fh` was built from (same `TARGETS`); `run_tests.sh` and
-  `make test-suite` build and run it last.
+  from C, as a host such as CLove calls them, and chunks compiled one after
+  another into one program. `make test-embed` links it from the objects `fh`
+  was built from (same `TARGETS`); `run_tests.sh` and `make test-suite` build
+  and run it last, `run_tests.sh` with the compiler `fh` was linked with
+  (`.last_cc`).
+- `tests/oom/` - out of memory at every allocation of the parser's and the
+  compiler's, one at a time, over a program with every construct, as a file
+  and through `fh -e`: each run must fail with "out of memory" and leak
+  nothing. `make test-oom` (Linux, GNU ld's `--wrap`; not with
+  `TARGETS=release`) after a sanitizer build; the CI sanitizer jobs run it.
+  A new allocation in the parser or the compiler is covered once the program
+  in `tests/oom/` reaches it.
 - `tests/dynamic_libraries/` - Dynamic library integration tests
 
 ## Architecture
@@ -172,6 +191,11 @@ key up in `methods`.
   read as "an argument conversion failed", and the value the call returned
   sits in a stack slot the collector no longer walks — hence the GC pause
   while the result map is assembled.
+- A host goes on using a program after an error, compiling chunk after chunk
+  into it (CLove: config.fh, then main.fh). So a chunk that fails to compile
+  takes back the functions and global variables it declared (`undeclare()`
+  in `fh_compile()`), and `<globals>` (`prog->globals_init`) is cleared once
+  it has run, failed or not: either left behind broke the chunks after it.
 - A C function that calls back into the script runs with a **C-call frame**
   (`closure == NULL`) on top. Anything deriving a register window from
   `frame->closure` has to handle that; `stack_top` is the bound that is right

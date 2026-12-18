@@ -1,0 +1,46 @@
+# The body of main(), for tests/oom/run.sh, which runs it with fh -e: every
+# statement and expression of a body. Without a failure it prints "done 49".
+let counter = 0;
+let bump = fn(by = 1): "adds by" { counter = counter + by; return counter; };
+let total = 0;
+let i = 0;
+while (i < 10) {
+    if (i % 2 == 0) {
+        total = total + i;
+    } elif (i == 3) {
+        total = total - 1;
+    } elif (i == 5) {
+        i++;
+        continue;
+    } else {
+        total = total + 1;
+    }
+    i = i + 1;
+}
+repeat {
+    i--;
+    if (i < 5)
+        break;
+} until (i <= 0);
+for (let j = 0; j < 3; j++) {
+    total = total + j;
+}
+for (;;) {
+    break;
+}
+let name = "fh";
+let s = "a ${name} b\t\"q\"\n";
+let point = {"x": 1, "y": [2, 2.5]};
+point.x = point.y[0] * 2;
+let methods = {"get": fn(self) { return self.v; }, "v": 7};
+let missing = null;
+let maybe = missing?.["key"];
+let neg = -point.x + ~1 + (1 << 2) + (8 >> 1) + (5 & 3) + (5 | 2) + (5 ^ 1);
+bump();
+bump(2);
+let ok = (total > 1 && len(s) >= 1 || false) && maybe == null;
+{
+    let inner = methods:get() + neg;
+    if (ok)
+        print("done ", total + inner + counter, "\n");
+}

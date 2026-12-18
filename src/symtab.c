@@ -42,7 +42,11 @@ fh_symbol_id fh_add_symbol(struct fh_symtab *s, const void *symbol)
         return -1;
     s->entries[s->num] = entry_pos;
 
-    map_set(&s->map_symbols_by_id, symbol, s->num);
+    // Out of memory, the symbol used to be added without its map entry, and
+    // the next time it was read it got another id: `let a = 1; print(a);`
+    // failed with "unknown variable or function 'a'. Did you mean 'a'?".
+    if (map_set(&s->map_symbols_by_id, symbol, s->num) < 0)
+        return -1;
 
     return s->num++;
 }

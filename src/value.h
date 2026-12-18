@@ -70,6 +70,10 @@ struct fh_func_def {
     int code_src_loc_size;
     void *code_src_loc;
     struct fh_src_loc code_creation_loc;
+    /* A function expression's docstring, which every closure made of it gets:
+     * fn(): "doc" {...}. NULL for none, and for a named function, whose one
+     * closure has it. */
+    struct fh_string *doc_string;
 };
 
 struct fh_upval {
