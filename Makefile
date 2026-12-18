@@ -110,11 +110,19 @@ build: fh
 fh: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
 
+# An object depends on the headers its source includes too: the compiler
+# lists them in a .d file next to the object, read back below. Without it a
+# changed header, such as a struct growing in program.h, left every other
+# object built against the old one, and the binary crashed.
+DEPFLAGS = -MMD -MP
+
 %.o: %.c
-	$(CC) $(CFLAGS) -o $@ -c $<
+	$(CC) $(CFLAGS) $(DEPFLAGS) -o $@ -c $<
 
 .c.o:
-	$(CC) $(CFLAGS) -o $@ -c $<
+	$(CC) $(CFLAGS) $(DEPFLAGS) -o $@ -c $<
+
+-include $(OBJS:.o=.d)
 
 check: debug
 	valgrind --track-origins=yes --leak-check=full --show-leak-kinds=all ./fh -d $(CHECK_SCRIPT) arg1 arg2
@@ -204,16 +212,33 @@ asan:
 	        fh
 
 clean:
-	rm -f fh fh.exe src/*.o *~ src/*/*.o tests/dynamic_libraries/*.so tests/net/fuzz
+	rm -f fh fh.exe src/*.o src/*.d *~ src/*/*.o src/*/*.d tests/dynamic_libraries/*.so tests/net/fuzz
+	rm -rf $(EMBED_TEST) $(EMBED_TEST).exe $(EMBED_TEST).dSYM
 
 .PHONY: $(TARGETS) build clean check test dump_exported_symbols dynamic_lib_test install uninstall
+
+# fh_run_pack() and fh_run_string() called from C, as a host calls them: the
+# objects fh is built from, without main.o, and main.c again without its
+# main(). Built with the same TARGETS as fh, so under the same sanitizers.
+# See tests/embed/test_run_pack.c.
+EMBED_TEST = tests/embed/run_pack
+EMBED_OBJS = $(filter-out src/main.o,$(OBJS))
+$(EMBED_TEST): tests/embed/test_run_pack.c src/main.c $(EMBED_OBJS)
+	$(CC) $(CFLAGS) -UFH_USE_MAIN_FUNC $(LDFLAGS) -o $@ tests/embed/test_run_pack.c src/main.c \
+		$(EMBED_OBJS) $(LIBS)
+
+.PHONY: test-embed
+test-embed: $(EMBED_TEST)
+	./$(EMBED_TEST)
 
 .PHONY: test-gc test-suite
 test-gc: fh
 	@set -e; for test in tests/test_*gc*.fh; do echo "$$test"; ./fh "$$test"; done
 
-test-suite: fh
+test-suite: fh $(EMBED_TEST)
 	@set -e; for test in tests/test_*.fh; do echo "$$test"; ./fh "$$test"; done
+	@set -e; for test in tests/test_*.sh; do echo "$$test"; sh "$$test" ./fh; done
+	@echo $(EMBED_TEST); ./$(EMBED_TEST)
 
 # Damaged packets, snapshots and datagrams, under ASan and UBSan. See
 # tests/net/fuzz.c.

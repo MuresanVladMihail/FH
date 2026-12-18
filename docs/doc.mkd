@@ -285,8 +285,13 @@ ERROR: file.fh:5:14: error: division by zero
 Traceback (most recent call last):
   File "file.fh", line 33, in main
   File "file.fh", line 20, in process_data
+  File "file.fh", line 16, in calculate_average
   File "file.fh", line 5, in divide
 ```
+
+That is `examples/stacktrace_demo.fh`. The error is at the operator that
+raised it (line 5, column 14 is the `/` of `return a / b;`), and each frame
+below it is at its call to the next one.
 
 `error(x)` takes any value, not only a string: `error(404)` and
 `error({"code": 404})` render the value into the message.
@@ -332,12 +337,20 @@ Notes:
 ### 1.11 Multi-file scripts
 
 ```
-include "helpers.fh";
+include "helpers.fh"
 ```
 
 `include` pulls another `.fh` file's top-level declarations into the
-current file at compile time; see `src/input.c` for the include and
-`.fhpack` (packaged/tar'd script bundle) machinery.
+current file at compile time. It takes no `;`: one after it is a syntax
+error. A relative path is taken from the directory of the file that has
+the `include`.
+
+A `.fhpack` is a tar of `.fh` files: `tar -cf ../game.fhpack .`, run in
+the directory that has them, makes one. `fh -p game.fhpack [MAIN_FILE
+[args...]]` runs `MAIN_FILE`, `main.fh` by default, from it, and an
+`include` in the pack reads from the pack, relative to the file that has
+it, `../` included; a host does the same with `fh_run_pack()`.
+`src/input.c` has the include and `.fhpack` machinery.
 
 `include` is textual: the file's tokens are spliced in where the directive
 appears, and every declaration lands in the same global namespace. There is

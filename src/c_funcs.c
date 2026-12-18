@@ -876,6 +876,8 @@ static int fn_io_tar_open(struct fh_program *prog, struct fh_value *ret, struct 
     const char *mode = fh_optstring(args, n_args, 1, "r");
 
     mtar_t *tar = malloc(sizeof(mtar_t));
+    if (!tar)
+        return fh_set_error(prog, "io_tar_open(): out of memory");
 
     if (mtar_open(tar, path, mode) != MTAR_ESUCCESS) {
         free(tar);
@@ -935,16 +937,22 @@ static int fn_io_tar_list(struct fh_program *prog, struct fh_value *ret, struct 
     if (!tar) return fh_set_error(prog, "io_tar_list(): tar handle is closed");
 
     struct fh_value arr = fh_new_array(prog);
-    const struct fh_array *arr_val = GET_VAL_ARRAY(&arr);
+    if (fh_is_null(&arr))
+        return -1;
 
+    /* From the start, whatever an earlier call read; one item per entry. A
+     * damaged archive is an error, not a list that never ends. */
     mtar_header_t h;
-
-    size_t len = 0;
-    while ((mtar_read_header(tar, &h)) != MTAR_ENULLRECORD) {
-        fh_grow_array(prog, &arr, len | 1);
-        arr_val->items[len++] = fh_new_string(prog, h.name);
-        mtar_next(tar);
+    int err = mtar_rewind(tar);
+    while (err == MTAR_ESUCCESS && (err = mtar_read_header(tar, &h)) == MTAR_ESUCCESS) {
+        struct fh_value *item = fh_grow_array(prog, &arr, 1);
+        if (!item)
+            return -1;
+        *item = fh_new_string(prog, h.name);
+        err = mtar_next(tar);
     }
+    if (err != MTAR_ENULLRECORD)
+        return fh_set_error(prog, "io_tar_list(): %s", mtar_strerror(err));
 
     *ret = arr;
     return 0;
@@ -993,7 +1001,7 @@ static int fn_io_tar_write_data(struct fh_program *prog, struct fh_value *ret, s
 }
 
 static int fn_io_tar_write_finalize(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {
-    UNUSED(n_args);
+    FH_REQUIRE_EXACT_ARGS(prog, "io_tar_write_finalize()", 1, n_args);
     if (!fh_is_c_obj_of_type(&args[0], FH_IO_TAR_STRUCT_ID)) {
         return fh_set_error(prog, "Expected tar object as first argument");
     }
@@ -1006,7 +1014,7 @@ static int fn_io_tar_write_finalize(struct fh_program *prog, struct fh_value *re
 }
 
 static int fn_io_tar_close(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {
-    UNUSED(n_args);
+    FH_REQUIRE_EXACT_ARGS(prog, "io_tar_close()", 1, n_args);
     if (!fh_is_c_obj_of_type(&args[0], FH_IO_TAR_STRUCT_ID)) {
         return fh_set_error(prog, "Expected tar object as first argument");
     }

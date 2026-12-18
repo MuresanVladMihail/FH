@@ -7,5 +7,6 @@ docs
 examples
 tools
 **/*.o
+**/*.d
 **/*.so
 fh

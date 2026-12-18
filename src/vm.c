@@ -672,6 +672,22 @@ static void save_error_loc(struct fh_vm *vm) {
     vm->last_error_loc = fh_make_src_loc(0, 0, 0);
 }
 
+/* A C function that OPC_CALL called failed; its frame is the one at c_frame.
+ * If the error came from script it called back into, as sort() calls its
+ * comparator, that script's location is saved and its frames are still
+ * above the C function's: both stay, so the error is reported where it
+ * happened and the traceback goes through the C function to it. Otherwise
+ * the C function raised it itself: its frame goes, and the error is at the
+ * call. */
+static int c_call_failed(struct fh_vm *vm, int c_frame) {
+    fh_running = false;
+    if (vm->last_error_addr < 0) {
+        fh_unwind_vm_call_stack(vm, c_frame);
+        save_error_loc(vm);
+    }
+    return -1;
+}
+
 #define handle_op(op) case op:
 #define RK_IS_REG(i)        ((i) < MAX_FUNC_REGS)
 #define RK_IS_CONST(i)      ((i) >= (MAX_FUNC_REGS + 1))
@@ -1589,6 +1605,9 @@ op_CALL: {
         if (t == FH_VAL_C_FUNC) {
             struct fh_vm_call_frame *new_frame = prepare_c_call(vm, ret_reg, (int) rb_i);
             if (!new_frame) goto err;
+            // for a traceback through the C function: the call is before this
+            new_frame->ret_addr = pc;
+            const int c_frame = call_frame_stack_size(&vm->call_stack) - 1;
 
             // stack may have moved
             stack = vm->stack;
@@ -1614,8 +1633,11 @@ op_CALL: {
             );
 
             vm->prog->c_roots.length = root_base;
+            if (r < 0) {
+                vm->pc = pc;
+                return c_call_failed(vm, c_frame);
+            }
             call_frame_stack_pop(&vm->call_stack, NULL);
-            if (r < 0) goto user_err;
 
             vm->stack[ret_slot] = c_ret;
 

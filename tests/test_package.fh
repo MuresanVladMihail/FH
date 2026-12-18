@@ -9,5 +9,66 @@ fn main()
         assert(len(file) > 0);
     }
     io_tar_close(tar);
+
+    # With no handle, these two used to read an argument that was not there:
+    # whatever the VM stack, or pcall()'s own buffer, held in its place.
+    let r = pcall(io_tar_close);
+    assert(!r.ok && r.error == "io_tar_close(): expected 1 argument(s), got 0", r.error);
+    r = pcall(io_tar_write_finalize);
+    assert(!r.ok && r.error == "io_tar_write_finalize(): expected 1 argument(s), got 0", r.error);
+
+    # Called directly, io_tar_close() found the handle that io_tar_list()
+    # had been given in the same register, and closed it.
+    let kept = io_tar_open("tests/test_package/test.fhpack");
+    let c = pcall(fn(handle) {
+        io_tar_list(handle);
+        io_tar_close();
+    }, kept);
+    assert(!c.ok, "io_tar_close() with no handle did not fail");
+    assert(len(io_tar_read(kept, "main.fh")) > 0);
+    io_tar_close(kept);
+
+    test_list();
     print("ok\n");
+}
+
+fn write_tar(path, names, sizes, data) {
+    let t = io_tar_open(path, "w");
+    for (let i = 0; i < len(names); i++) {
+        io_tar_write_header(t, names[i], sizes[i]);
+        io_tar_write_data(t, data[i]);
+    }
+    return t;
+}
+
+# io_tar_list() grew its array by `len | 1` for each entry, so four files
+# came back as eight items, four of them null; it read on from where the
+# handle was, so a second call found nothing; and it stopped only at the
+# archive's end marker, so a damaged archive kept it looping for ever.
+fn test_list() {
+    let path = "tests/test_package/listed.fhpack";
+    let names = ["a.fh", "b.fh", "c.fh", "d.fh"];
+    let t = write_tar(path, names, [1, 2, 3, 4], ["1", "22", "333", "4444"]);
+    io_tar_write_finalize(t);
+    io_tar_close(t);
+
+    t = io_tar_open(path);
+    for (let round = 0; round < 2; round++) {
+        let listed = io_tar_list(t);
+        assert(len(listed) == 4, string_format("round %d: %d items", round, len(listed)));
+        for (let i = 0; i < 4; i++) {
+            assert(listed[i] == names[i], string_format("round %d: item %d", round, i));
+        }
+    }
+    io_tar_close(t);
+
+    # One header that promises 100 bytes, 5 of them, and no end marker.
+    t = write_tar(path, ["cut.fh"], [100], ["short"]);
+    io_tar_close(t);
+    t = io_tar_open(path);
+    let r = pcall(io_tar_list, t);
+    assert(!r.ok && r.error == "io_tar_list(): could not read", r.error);
+    io_tar_close(t);
+
+    assert(io_remove(path));
 }

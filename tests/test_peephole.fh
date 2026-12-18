@@ -1,0 +1,69 @@
+# The peephole pass removes MOVs that change nothing. It must not remove one
+# that a jump leads to.
+#
+# `let t = a;` then `a = t;` compiles to `mov t, a` and `mov a, t`; the second
+# undoes the first and was always removed. But when `a = t;` starts a loop
+# body, the loop jumps back to it after `t` has changed, and the removed MOV
+# was then the only one that copied the new value: `a` kept its first one.
+# The same goes for an instruction a test skips to.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+fn while_true() {
+    let a = 1;
+    let n = 0;
+    let t = a;
+    while (true) {
+        a = t;
+        t = 5;
+        n++;
+        if (n == 2) { break; }
+    }
+    check(a, 5, "while (true)");
+}
+
+fn repeat_until() {
+    let a = 1;
+    let n = 0;
+    let t = a;
+    repeat {
+        a = t;
+        t = 5;
+        n++;
+    } until (n < 2);
+    check(a, 5, "repeat until");
+}
+
+fn for_without_test() {
+    let a = 1;
+    let n = 0;
+    let t = a;
+    for (; ; n++) {
+        a = t;
+        t = 5;
+        if (n == 1) { break; }
+    }
+    check(a, 5, "for without a test");
+}
+
+# Still removed where nothing jumps to it: the values are what they were.
+fn straight_line() {
+    let a = 1;
+    let t = a; a = t;
+    a = a;
+    check(a, 1, "straight line");
+    check(t, 1, "straight line, the copy");
+}
+
+fn main() {
+    while_true();
+    repeat_until();
+    for_without_test();
+    straight_line();
+    print("ok\n");
+}

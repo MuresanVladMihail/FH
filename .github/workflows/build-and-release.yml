@@ -124,7 +124,10 @@ jobs:
       - name: Build
         run: make -j4 TARGETS=release
 
-      - name: Run Tests
+      # The suite under ASan and UBSan. make rebuilds fh for that, with the
+      # sanitizers linked in: the release build is made and tested again
+      # below, before it is uploaded.
+      - name: Run Tests (ASan and UBSan)
         run: ./run_tests
 
       # Random and damaged packets, snapshots and datagrams, under ASan and
@@ -150,6 +153,22 @@ jobs:
               -mios-simulator-version-min=16.0 -std=c99 -fsyntax-only "$f"
           done
           echo "all sources compile for iOS"
+
+      # ./run_tests left fh built with ASan and UBSan, which load their
+      # runtime, libclang_rt.asan_osx_dynamic.dylib, from the runner's
+      # toolchain; that binary was uploaded as the release. Build it again,
+      # fail if a sanitizer runtime is still linked, and test what is shipped.
+      - name: Build and test the release binary
+        run: |
+          set -e
+          make clean
+          make -j4 TARGETS=release
+          otool -L fh
+          if otool -L fh | grep -i -e clang_rt -e asan -e ubsan; then
+            echo "fh links a sanitizer runtime" >&2
+            exit 1
+          fi
+          ./run_tests.sh
 
       - name: Rename Binary
         run: mv fh fh-macos-${{ matrix.arch }}

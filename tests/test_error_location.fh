@@ -1,0 +1,209 @@
+# Where an error raised by an operator is reported: the operator's own line
+# and column.
+#
+# fh_get_addr_src_loc() returned the location of the instruction *before* the
+# one it was asked about. An operator error took its line and column from
+# whatever ran before it -- usually an earlier line -- and from nothing, line
+# 0, when the operator was the first instruction of its function:
+# `return a / b;` reported file.fh:0:0. The same lookup gives the line of each
+# call in a traceback, which came out right only because the instruction
+# before a call is usually on the same line.
+#
+# Each case runs under pcall(), which hands back the location and the
+# traceback an uncaught error would print. The functions are named, so each
+# frame of a traceback says which one it is in, and two closures with the
+# same code are two functions, each with its own lines (same_code_twice()).
+
+fn divide(a, b) {
+    return a / b;
+}
+
+fn average(sum, count) {
+    let x = sum * 2;
+    let y = x + 1;
+    let c = sum / count;
+    return c + y;
+}
+
+fn nested(a, b) {
+    return 1 + (2 * (a % b));
+}
+
+fn loop_until_zero(n) {
+    let total = 0;
+    for (let i = n; i >= 0; i--) {
+        total = total + 12 / i;
+    }
+    return total;
+}
+
+fn make_scaler(zero) {
+    return fn(x) {
+        let doubled = x * 2;
+        return doubled % zero;
+    };
+}
+
+fn subtract(n, s) {
+    let t = n;
+    return t - s;
+}
+
+fn add_null(n) {
+    let none = null;
+    return n + none;
+}
+
+fn concat(s, arr) {
+    return s + arr;
+}
+
+fn compare(n, s) {
+    if (n < s) {
+        return 1;
+    }
+    return 0;
+}
+
+fn negate(s) {
+    return -s;
+}
+
+fn bitwise(n, s) {
+    return n & s;
+}
+
+fn caller(a) {
+    let r = divide(
+        a,
+        0);
+    return r;
+}
+
+fn failing_assert(n) {
+    assert(n > 10, "too small");
+}
+
+fn by_ratio(a, b) {
+    return a / b < 1;
+}
+
+fn sort_by_ratio(arr) {
+    sort(arr, by_ratio);
+    return arr;
+}
+
+fn through_pcall() {
+    let inner = pcall(divide, 1, 0);
+    return inner.traceback;
+}
+
+fn recurse(n) {
+    if (n == 0) {
+        return 1 % n;
+    }
+    return recurse(n - 1);
+}
+
+# The peephole pass drops a MOV that changes nothing. It left that MOV's
+# source location behind, and every instruction after it took the location of
+# the one before: this division was reported at `a = a;`, and the one below
+# at `a = t`.
+fn after_self_move() {
+    let a = 1;
+    let b = 0;
+    a = a;
+    b = b;
+    return a / b;
+}
+
+fn after_swap_back() {
+    let a = 1;
+    let b = 0;
+    let t = a; a = t;
+    return a / b;
+}
+
+# Two closures with the same code: the compiler merged the second into the
+# first, which then reported its errors at the first one's line and name.
+fn same_code_twice() {
+    let first = fn(a) { return a % 0; };
+    let second = fn(a) { return a % 0; };
+    return second;
+}
+
+fn check(name, r, line, col, message) {
+    assert(r.ok == false, name + ": no error");
+    assert(r.error == message, name + ": error is " + r.error);
+    assert(string_ends_with(r.file, "test_error_location.fh"), name + ": file is " + r.file);
+    assert(r.line == line, string_format("%s: line %d, expected %d", name, r.line, line));
+    assert(r.col == col, string_format("%s: column %d, expected %d", name, r.col, col));
+}
+
+fn main() {
+    # The first instruction of its function: this was 0:0.
+    let r = pcall(divide, 1, 0);
+    check("return a / b", r, 18, 14, "division by zero");
+
+    # An uncaught error prints the same text, location and traceback.
+    let first = string_find(r.traceback, "test_error_location.fh:18:14: error: division by zero");
+    assert(first >= 0, "traceback: " + r.traceback);
+    assert(string_find(r.traceback, "line 18, in divide") > 0, "traceback: " + r.traceback);
+
+    # Below other statements: this was the line before.
+    check("let c = sum / count", pcall(average, 5, 0), 24, 17, "division by zero");
+
+    check("a % b inside an expression", pcall(nested, 3, 0), 29, 24, "division by zero");
+    check("in a loop", pcall(loop_until_zero, 2), 35, 28, "division by zero");
+    check("in a closure", pcall(make_scaler(0), 4), 43, 24, "division by zero");
+
+    check("arithmetic on a string", pcall(subtract, 1, "s"), 49, 14,
+          "arithmetic on non-numeric values");
+    check("adding null", pcall(add_null, 1), 54, 14, "can't add integer and null");
+    check("adding an array to a string", pcall(concat, "s", [1]), 58, 14,
+          "string addition with unsupported type array");
+    check("comparison", pcall(compare, 1, "s"), 62, 11, "comparison on non-numeric values");
+    check("unary minus", pcall(negate, "s"), 69, 12, "arithmetic on non-numeric values");
+    check("bitwise and", pcall(bitwise, 1, "s"), 73, 14, "bitwise expects integers");
+
+    # A C function's error is at the call, not at its last argument.
+    check("assert()", pcall(failing_assert, 1), 84, 5, "assert() failed: too small (cond=bool false)");
+
+    # In a traceback, a frame below the top one is at its call, here the
+    # line the call starts on rather than the line of its last argument.
+    let c = pcall(caller, 1);
+    check("called over three lines", c, 18, 14, "division by zero");
+    assert(string_find(c.traceback, "line 77, in caller") > 0, "traceback: " + c.traceback);
+
+    # An error in script that a C function called back into is reported
+    # there, and the traceback goes through the C function to it. It was
+    # reported at the call to sort(), and the comparator's frame was lost.
+    let s = pcall(sort_by_ratio, [0, 0]);
+    check("in a comparator called by sort()", s, 88, 14, "division by zero");
+    assert(string_find(s.traceback, "line 92, in sort_by_ratio\n  <C function>\n") > 0,
+           "traceback: " + s.traceback);
+    assert(string_find(s.traceback, "line 88, in by_ratio") > 0, "traceback: " + s.traceback);
+
+    # A frame that called a C function is at that call. It was at the line
+    # its function starts on.
+    let t = through_pcall();
+    assert(string_find(t, "line 97, in through_pcall\n  <C function>\n") > 0, "traceback: " + t);
+
+    # A traceback too long to keep whole keeps its newest frames, which end
+    # where the error is, and says how many older ones it left out. It was
+    # cut after 511 bytes instead, in the middle of a line, and lost them.
+    let d = pcall(recurse, 200);
+    check("200 calls deep", d, 103, 18, "division by zero");
+    assert(string_find(d.traceback, " frames before these\n") > 0, "traceback: " + d.traceback);
+    assert(string_ends_with(d.traceback, "line 105, in recurse\n  File \"" + d.file + "\", line 103, in recurse\n"),
+           "traceback: " + d.traceback);
+
+    check("after a MOV to itself", pcall(after_self_move), 117, 14, "division by zero");
+    check("after a MOV that swaps back", pcall(after_swap_back), 124, 14, "division by zero");
+
+    let twice = pcall(same_code_twice(), 1);
+    check("the second of two closures with the same code", twice, 131, 35, "division by zero");
+    assert(string_find(twice.traceback, "line 131, in second\n") > 0, "traceback: " + twice.traceback);
+
+    print("ok\n");
+}

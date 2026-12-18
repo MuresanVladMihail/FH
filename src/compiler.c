@@ -1805,71 +1805,6 @@ static int compile_map_lit(struct fh_compiler *c, struct fh_src_loc loc, struct 
     return map_reg;
 }
 
-static int get_func_inner_func_reg(struct func_info *fi, struct fh_func_def *func_def) {
-    /*
-        Rules for not matching:
-          - Discard any return types which have value (ex: return a, return 'foo' etc)
-          - If the number of constants, parameters, registers or upvalues is not the same, discard
-          - If one has a name and the other does not then discard
-    */
-    // enum fh_bc_opcode ret_opc = GET_INSTR_RA(func_def->code[func_def->code_size-1]);
-    enum fh_bc_opcode ret_opc = GET_INSTR_OP(func_def->code[func_def->code_size-1]);
-    if (ret_opc != 0)
-        return -1;
-    for (int i = value_stack_size(&fi->consts) - 1; i >= 0; i--) {
-        struct fh_value *vi = value_stack_item(&fi->consts, i);
-        if (vi->type == FH_VAL_FUNC_DEF) {
-            struct fh_func_def *def = (struct fh_func_def *) vi->data.obj;
-            ret_opc = GET_INSTR_OP(def->code[def->code_size-1]);
-            if ((def->name != NULL && func_def->name == NULL) ||
-                (def->name == NULL && func_def->name != NULL))
-                continue;
-            if (ret_opc != 0 ||
-                (def->n_regs != func_def->n_regs) ||
-                (def->n_consts != func_def->n_consts) ||
-                (def->n_params != func_def->n_params) ||
-                (def->n_upvals != func_def->n_upvals) ||
-                (def->code_size != func_def->code_size))
-                continue;
-            // Same code is not the same function if it reads different
-            // variables: `fn() { return x; }` and `fn() { return y; }` both
-            // compile to `getupval r0, u[0]; ret r0`, and only the upvalue
-            // list says which register u[0] is.
-            bool same_upvals = true;
-            for (int j = 0; j < def->n_upvals; j++) {
-                if (def->upvals[j].type != func_def->upvals[j].type ||
-                    def->upvals[j].num != func_def->upvals[j].num) {
-                    same_upvals = false;
-                    break;
-                }
-            }
-            if (!same_upvals)
-                continue;
-            // Check for same op codes
-            bool same_opcode = true;
-            for (int j = 0; j < def->code_size; j++) {
-                if (def->code[j] != func_def->code[j]) {
-                    same_opcode = false;
-                    break;
-                }
-            }
-            // Check for the same constants
-            if (same_opcode) {
-                bool same_consts = true;
-                for (int j = 0; j < def->n_consts; j++) {
-                    if (!fh_vals_are_equal(&def->consts[j], &func_def->consts[j])) {
-                        same_consts = false;
-                        break;
-                    }
-                }
-                if (same_consts)
-                    return i;
-            }
-        }
-    }
-    return -1;
-}
-
 static int compile_inner_func_to_reg_special(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p_expr_func *expr,
                                              int dest_reg, const char *name) {
     struct func_info *fi = get_cur_func_info(c, loc);
@@ -1880,24 +1815,12 @@ static int compile_inner_func_to_reg_special(struct fh_compiler *c, struct fh_sr
     if (!func_def || compile_func(c, loc, expr, func_def, fi) < 0)
         return -1;
 
-    // Look for an already cached inner function
-    int k = get_func_inner_func_reg(fi, func_def);
-    if (k >= 0) {
-        k = rk_from_const(c, loc, k);
-        if (k < 0)
-            return -1;
-        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
-            return -1;
-        return dest_reg;
-    }
-
-    // Nothing found, create the inner function
-    k = rk_from_const(c, loc, add_const_func_def(c, loc, func_def));
-    if (k < 0)
+    // Every function expression gets its own func_def. Two of them are never
+    // the same function even when their code is: each has its own name and
+    // source locations, which errors and tracebacks report.
+    const int k = rk_from_const(c, loc, add_const_func_def(c, loc, func_def));
+    if (k < 0 || add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
         return -1;
-    if (add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
-        return -1;
-
     return dest_reg;
 }
 
@@ -2791,87 +2714,138 @@ static int compile_block(struct fh_compiler *c, struct fh_src_loc loc,
  * Jump offsets are already baked in by the time this runs, so an instruction
  * cannot simply be dropped: every OPC_JMP that steps over the hole would then
  * land one instruction too far. Deciding what to remove, remapping the jumps
- * and only then compacting keeps the two in step.
+ * and only then compacting keeps the two in step. The source locations go the
+ * same way: code_src_loc holds one entry per instruction, and an entry left
+ * behind for a removed instruction gives every later one the location of the
+ * instruction before it.
  */
-static void peephole_optimize(struct code_stack *code) {
-    const int size = code_stack_size(code);
-    if (size < 2) return;
 
-    uint32_t *instrs = code_stack_data(code);
+/* A test or compare runs the instruction after it, or skips it. */
+static bool peephole_skips_next(const uint32_t instr) {
+    const int op = (int)GET_INSTR_OP(instr);
+    return op == OPC_TEST || op == OPC_FORLOOP || (op >= OPC_CMP_EQ && op <= OPC_CMP_GEF);
+}
 
-    bool *removed = calloc((size_t) size, sizeof(bool));
-    /* one extra slot: a jump may target the address just past the last
-     * instruction, and that has to map to the new end */
-    int *new_addr = malloc(((size_t) size + 1) * sizeof(int));
-    if (!removed || !new_addr) {
-        /* skipping the pass is always safe; a half-applied one is not */
-        free(removed);
-        free(new_addr);
-        return;
+/* Marks the instructions that can be reached other than by falling through
+ * from the one before: a jump's target, and the instruction after the one a
+ * test skips. */
+static void peephole_mark_entries(const uint32_t *instrs, const int size, bool *entry) {
+    for (int i = 0; i < size; i++) {
+        int target = -1;
+        if (GET_INSTR_OP(instrs[i]) == OPC_JMP)
+            target = i + 1 + GET_INSTR_RS(instrs[i]);
+        else if (peephole_skips_next(instrs[i]))
+            target = i + 2;
+        if (target >= 0 && target < size)
+            entry[target] = true;
     }
+}
 
-    /* --- 1. decide what goes ------------------------------------------ */
+/* Marks the MOVs that change nothing:
+ *  - MOV Ra, Ra, a move to itself;
+ *  - MOV Rb, Ra right after MOV Ra, Rb, which only undoes nothing when the
+ *    first one ran: not when a jump or a skipped instruction leads to it. */
+static void peephole_mark_removed(const uint32_t *instrs, const int size, const bool *entry,
+                                  bool *removed) {
     for (int i = 0; i < size; i++) {
         if (GET_INSTR_OP(instrs[i]) != OPC_MOV)
             continue;
-
-        const int ra = GET_INSTR_RA(instrs[i]);
-        const int rb = GET_INSTR_RB(instrs[i]);
-
-        /* MOV Ra, Ra -- a move to itself */
+        const int ra = (int)GET_INSTR_RA(instrs[i]);
+        const int rb = (int)GET_INSTR_RB(instrs[i]);
         if (ra == rb) {
             removed[i] = true;
             continue;
         }
-
-        /* MOV Ra, Rb followed by MOV Rb, Ra -- the second undoes nothing */
-        if (i + 1 < size && GET_INSTR_OP(instrs[i + 1]) == OPC_MOV &&
-            ra == GET_INSTR_RB(instrs[i + 1]) && rb == GET_INSTR_RA(instrs[i + 1])) {
+        if (i + 1 < size && !entry[i + 1] && GET_INSTR_OP(instrs[i + 1]) == OPC_MOV &&
+            ra == (int)GET_INSTR_RB(instrs[i + 1]) && rb == (int)GET_INSTR_RA(instrs[i + 1])) {
             removed[i + 1] = true;
             i++;
         }
     }
+}
 
-    /* --- 2. where every address ends up ------------------------------- */
+/* Where every address ends up; returns the new code size. new_addr has one
+ * slot more than the code: a jump may target the address just past the last
+ * instruction, and that has to map to the new end. A removed instruction maps
+ * to whatever follows it, which is what a jump that targeted it now reaches. */
+static int peephole_new_addrs(const bool *removed, const int size, int *new_addr) {
     int next = 0;
     for (int i = 0; i < size; i++) {
-        /* a removed instruction maps to whatever follows it, which is what a
-         * jump that targeted it should now reach */
         new_addr[i] = next;
         if (!removed[i])
             next++;
     }
     new_addr[size] = next;
+    return next;
+}
 
-    if (next == size) {
-        /* nothing to do, and no jump needs touching */
-        free(removed);
-        free(new_addr);
-        return;
+/* The source locations of the kept instructions, in a new buffer. */
+static int peephole_drop_src_locs(struct fh_buffer *src_loc, const bool *removed, const int size) {
+    struct fh_buffer kept;
+    fh_init_buffer(&kept);
+    struct fh_src_loc loc = fh_make_src_loc(0, 0, 0);
+    struct fh_src_loc last = loc;
+    const char *p = src_loc->p;
+    const char *end = p + src_loc->size;
+    for (int i = 0; i < size && p != NULL; i++) {
+        p = fh_decode_src_loc(p, (int)(end - p), &loc, 1);
+        if (removed[i])
+            continue;
+        if (fh_encode_src_loc_change(&kept, &last, &loc) < 0)
+            p = NULL;
+        last = loc;
     }
+    if (p == NULL || fh_buf_shrink_to_fit(&kept) < 0) {
+        fh_destroy_buffer(&kept);
+        return -1;
+    }
+    fh_destroy_buffer(src_loc);
+    *src_loc = kept;
+    return 0;
+}
 
-    /* --- 3. rewrite the jumps while the old addresses still hold ------- */
+/* Rewrites the jumps while the old addresses still hold, then compacts. */
+static void peephole_apply(struct code_stack *code, const bool *removed, const int *new_addr) {
+    const int size = code_stack_size(code);
+    uint32_t *instrs = code_stack_data(code);
     for (int i = 0; i < size; i++) {
         if (removed[i] || GET_INSTR_OP(instrs[i]) != OPC_JMP)
             continue;
-
         int target = i + 1 + GET_INSTR_RS(instrs[i]);
-        if (target < 0) target = 0;
-        if (target > size) target = size;
-
+        if (target < 0)
+            target = 0;
+        if (target > size)
+            target = size;
         const int diff = new_addr[target] - new_addr[i] - 1;
         instrs[i] &= ~INSTR_RS_MASK;
         instrs[i] |= PLACE_INSTR_RS(diff);
     }
-
-    /* --- 4. compact --------------------------------------------------- */
     int write_idx = 0;
     for (int i = 0; i < size; i++) {
         if (!removed[i])
             instrs[write_idx++] = instrs[i];
     }
     code_stack_set_size(code, write_idx);
+}
 
+static void peephole_optimize(struct func_info *fi) {
+    const int size = code_stack_size(&fi->code);
+    if (size < 2)
+        return;
+    const uint32_t *instrs = code_stack_data(&fi->code);
+    bool *entry = calloc((size_t)size, sizeof(bool));
+    bool *removed = calloc((size_t)size, sizeof(bool));
+    int *new_addr = malloc(((size_t)size + 1) * sizeof(int));
+    /* skipping the pass is always safe; a half-applied one is not, so the
+     * locations, the one step that can fail, go before the code changes */
+    if (entry && removed && new_addr) {
+        peephole_mark_entries(instrs, size, entry);
+        peephole_mark_removed(instrs, size, entry, removed);
+        if (peephole_new_addrs(removed, size, new_addr) != size &&
+            peephole_drop_src_locs(&fi->code_src_loc, removed, size) == 0)
+            peephole_apply(&fi->code, removed, new_addr);
+    }
+    free(entry);
     free(removed);
     free(new_addr);
 }
@@ -2982,7 +2956,7 @@ static int compile_func(struct fh_compiler *c, struct fh_src_loc loc,
     func_def->n_regs = fi->num_regs;
 
     // Peephole optimization: remove redundant instructions
-    peephole_optimize(&fi->code);
+    peephole_optimize(fi);
 
     func_def->code_size = code_stack_size(&fi->code);
     func_def->code = code_stack_data(&fi->code);
@@ -3096,7 +3070,7 @@ static int compile_globals_init(struct fh_compiler *c, struct fh_func_def *func_
 
     func_def->n_regs = fi->num_regs;
 
-    peephole_optimize(&fi->code);
+    peephole_optimize(fi);
 
     func_def->code_size = code_stack_size(&fi->code);
     func_def->code = code_stack_data(&fi->code);

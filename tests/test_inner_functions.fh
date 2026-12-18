@@ -1,0 +1,54 @@
+# Every function expression is its own function, even when another one in
+# the same function compiles to the same code.
+#
+# The compiler used to merge an inner function into an earlier one with the
+# same code and "equal" constants (get_func_inner_func_reg()). Equal was
+# fh_vals_are_equal(), for which 3 and 3.0 are the same, so one of the two
+# functions below returned the other's constant, of the wrong type. The merged
+# function also kept the first one's name and source locations: an error in
+# the second was reported at the first one's line, under its name.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+fn integer_then_float() {
+    let a = fn() { return 3; };
+    let b = fn() { return 3.0; };
+    check(type(a()), "integer", "3 before 3.0");
+    check(type(b()), "number", "3.0 after 3");
+}
+
+fn float_then_integer() {
+    let a = fn() { return 3.0; };
+    let b = fn() { return 3; };
+    check(type(a()), "number", "3.0 before 3");
+    check(type(b()), "integer", "3 after 3.0");
+}
+
+fn two_copies() {
+    let f1 = fn(a) { return a / 0; };
+    let f2 = fn(a) { return a / 0; };
+    return [f1, f2];
+}
+
+fn same_code_errors() {
+    let copies = two_copies();
+    let r1 = pcall(copies[0], 1);
+    let r2 = pcall(copies[1], 1);
+    check(r1.line, 33, "first copy's line");
+    check(r2.line, 34, "second copy's line");
+    check(r2.col, 31, "second copy's column");
+    check(string_find(r1.traceback, "line 33, in f1\n") > 0, true, "traceback: " + r1.traceback);
+    check(string_find(r2.traceback, "line 34, in f2\n") > 0, true, "traceback: " + r2.traceback);
+}
+
+fn main() {
+    integer_then_float();
+    float_then_integer();
+    same_code_errors();
+    print("ok\n");
+}

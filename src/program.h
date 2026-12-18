@@ -44,8 +44,11 @@ enum fh_net_kind {
     FH_NET_KINDS
 };
 
+/* An error message, and the traceback fh_get_error() renders after it. */
+#define FH_ERROR_MSG_SIZE 2048
+
 struct fh_program {
-    char last_error_msg[512];
+    char last_error_msg[FH_ERROR_MSG_SIZE];
     size_t gc_survivor_bytes; // live object bytes immediately after the last sweep
     size_t gc_live_bytes;     // object allocations, including inline string and closure data
     size_t gc_collect_at;    // minimum bytes between collections (user-settable)
@@ -82,5 +85,9 @@ struct fh_program {
 };
 
 void *fh_load_dynamic_library(const char *path, struct fh_program *prog);
+
+/* fh_compile_input(), but all of in is the body of a function called name,
+ * with no parameters; with a NULL name, it is fh_compile_input(). */
+int fh_compile_function_body(struct fh_program *prog, struct fh_input *in, const char *name);
 
 #endif /* PROGRAM_H_FILE */

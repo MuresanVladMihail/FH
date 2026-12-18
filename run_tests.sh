@@ -52,6 +52,43 @@ run_test() {
     fi
 }
 
+# Run a shell test: tests/test_*.sh check the fh command line itself. Each
+# gets the interpreter's path, and prints "ok" and exits 0 when all is well.
+run_script_test() {
+    local test_file=$1
+    local test_name=$(basename "$test_file")
+
+    if output=$(sh "$test_file" ./fh 2>&1); then
+        printf "${GREEN}[PASS]${NC} %s\n" "$test_name"
+        ((PASSED++))
+    else
+        printf "${RED}[FAIL]${NC} %s (exit code $?)\n" "$test_name"
+        echo "$output" | tail -n 15 | sed 's/^/         /'
+        ((FAILED++))
+    fi
+}
+
+# Run tests/embed/test_run_pack.c, which calls fh_run_pack() from C as a host
+# does. make links it from the objects fh was built from, with the TARGETS
+# (and NET) they were built with, which .last_targets names: any other TARGETS
+# would make it rebuild them all.
+run_embed_test() {
+    local last targets net=""
+    last=$(cat .last_targets 2>/dev/null)
+    targets=${last%% *}
+    case " $last " in *" no-net "*) net="NET=0" ;; esac
+
+    if output=$(make -s TARGETS="${targets:-release}" $net tests/embed/run_pack 2>&1 &&
+                ./tests/embed/run_pack 2>&1); then
+        printf "${GREEN}[PASS]${NC} %s\n" "embed/test_run_pack.c"
+        ((PASSED++))
+    else
+        printf "${RED}[FAIL]${NC} %s\n" "embed/test_run_pack.c"
+        echo "$output" | tail -n 15 | sed 's/^/         /'
+        ((FAILED++))
+    fi
+}
+
 # Check if fh binary exists
 if [ ! -f "./fh" ]; then
     echo "Error: ./fh binary not found. Run 'make' first."
@@ -68,6 +105,13 @@ for test_file in tests/test_*.fh; do
     [ -f "$test_file" ] || continue
     run_test "$test_file"
 done
+
+for test_file in tests/test_*.sh; do
+    [ -f "$test_file" ] || continue
+    run_script_test "$test_file"
+done
+
+run_embed_test
 
 echo ""
 echo "======================================"

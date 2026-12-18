@@ -95,7 +95,7 @@ fn main() {
     host.session:simulate({});
     ana.session:simulate({});
     ana.session:close(3);
-    listen_until([host], "goodbye", fn() { return len(host.events) > 0; });
-    assert(host.take("disconnect").code == 3);
+    # Wait for the disconnect itself: data still on its way can come first.
+    assert(wait_for([host], host, "disconnect").code == 3);
     printf("ok (%d of %d snapshots arrived, ping %g ms)\n", snapshots, sent_snapshots, stats.ping);
 }

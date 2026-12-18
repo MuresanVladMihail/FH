@@ -153,6 +153,75 @@ static struct fh_input *pack_open(struct fh_input *in, const char *filename) {
     return fh_open_input_pack(filename);
 }
 
+/* A name in a tar: no longer than the header's field, NUL included. */
+#define PACK_NAME_SIZE sizeof(fh_tar_header.name)
+
+/* Takes the last segment off the path in out, if there is one that is not
+ * "..". Returns 0 if there was none. */
+static int drop_last_segment(char *out) {
+    char *last = strrchr(out, '/');
+    const char *seg = last ? last + 1 : out;
+    if (seg[0] == '\0' || strcmp(seg, "..") == 0)
+        return 0;
+    *(last ? last : out) = '\0';
+    return 1;
+}
+
+/* Appends the segment of len bytes at seg to the path in out. */
+static int append_segment(char *out, const char *seg, size_t len) {
+    const size_t used = strlen(out);
+    const size_t sep = used > 0 ? 1 : 0;
+    if (used + sep + len >= PACK_NAME_SIZE)
+        return -1;
+    if (sep)
+        out[used] = '/';
+    memcpy(out + used + sep, seg, len);
+    out[used + sep + len] = '\0';
+    return 0;
+}
+
+/* Adds the segment of len bytes at seg to the path in out: nothing for an
+ * empty one or ".", and a ".." takes out the directory before it. */
+static int add_segment(char *out, const char *seg, size_t len) {
+    if (len == 0 || (len == 1 && seg[0] == '.'))
+        return 0;
+    if (len == 2 && seg[0] == '.' && seg[1] == '.' && drop_last_segment(out))
+        return 0;
+    return append_segment(out, seg, len);
+}
+
+/* The name path has in a pack: without its "." and empty segments, and with
+ * each "dir/.." taken out, as `include "../shared.fh"` in game/main.fh makes
+ * "game/../shared.fh". A ".." with no directory before it stays. Returns -1
+ * if the name is empty or too long for a tar. */
+static int pack_name(const char *path, char *out) {
+    out[0] = '\0';
+    while (*path != '\0') {
+        const size_t len = strcspn(path, "/");
+        if (add_segment(out, path, len) < 0)
+            return -1;
+        path += len;
+        if (*path == '/')
+            path++;
+    }
+    return out[0] != '\0' ? 0 : -1;
+}
+
+/* Finds path in the pack, as pack_name() gives it, or failing that with "./"
+ * in front, which is how `tar -cf game.fhpack .` names every file. name gets
+ * the pack_name(), without the "./": the file's name in errors, and what its
+ * includes are relative to. */
+static int find_in_pack(const char *path, char *name) {
+    char dotted[PACK_NAME_SIZE];
+    if (pack_name(path, name) < 0)
+        return -1;
+    if (mtar_find(&fh_tar, name, &fh_tar_header) == MTAR_ESUCCESS)
+        return 0;
+    if (snprintf(dotted, sizeof(dotted), "./%s", name) >= (int)sizeof(dotted))
+        return -1;
+    return mtar_find(&fh_tar, dotted, &fh_tar_header) == MTAR_ESUCCESS ? 0 : -1;
+}
+
 struct fh_input *fh_open_input_pack(const char *path) {
     static struct fh_input_funcs file_input_funcs = {
         .open = pack_open,
@@ -160,8 +229,10 @@ struct fh_input *fh_open_input_pack(const char *path) {
         .close = pack_close,
     };
 
-    if (mtar_find(&fh_tar, path, &fh_tar_header) != MTAR_ESUCCESS)
+    char name[PACK_NAME_SIZE];
+    if (find_in_pack(path, name) < 0)
         return NULL;
+    path = name;
     size_t input_len = fh_tar_header.size;
     if (input_len == 0 || input_len > INT_MAX)
         return NULL;
