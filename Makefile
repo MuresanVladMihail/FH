@@ -110,11 +110,19 @@ build: fh
 fh: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
 
+# An object depends on the headers its source includes too: the compiler
+# lists them in a .d file next to the object, read back below. Without it a
+# changed header, such as a struct growing in program.h, left every other
+# object built against the old one, and the binary crashed.
+DEPFLAGS = -MMD -MP
+
 %.o: %.c
-	$(CC) $(CFLAGS) -o $@ -c $<
+	$(CC) $(CFLAGS) $(DEPFLAGS) -o $@ -c $<
 
 .c.o:
-	$(CC) $(CFLAGS) -o $@ -c $<
+	$(CC) $(CFLAGS) $(DEPFLAGS) -o $@ -c $<
+
+-include $(OBJS:.o=.d)
 
 check: debug
 	valgrind --track-origins=yes --leak-check=full --show-leak-kinds=all ./fh -d $(CHECK_SCRIPT) arg1 arg2
@@ -204,7 +212,7 @@ asan:
 	        fh
 
 clean:
-	rm -f fh fh.exe src/*.o *~ src/*/*.o tests/dynamic_libraries/*.so tests/net/fuzz
+	rm -f fh fh.exe src/*.o src/*.d *~ src/*/*.o src/*/*.d tests/dynamic_libraries/*.so tests/net/fuzz
 
 .PHONY: $(TARGETS) build clean check test dump_exported_symbols dynamic_lib_test install uninstall
 
