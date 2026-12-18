@@ -573,6 +573,9 @@ static void set_up_peer(const struct fh_net_session *s, ENetPeer *peer) {
  * address mapped into it. First as a number, which asks nobody, then as a name.
  * A list from getaddrinfo() is only ours to free when the call succeeded. */
 static bool find_address(const char *name, ENetAddress *out) {
+    /* Windows takes an empty name for "this machine"; elsewhere it is unknown. */
+    if (name[0] == '\0')
+        return false;
     for (int numeric = 1; numeric >= 0; numeric--) {
         struct addrinfo hints, *list = NULL;
         bool found = false;
