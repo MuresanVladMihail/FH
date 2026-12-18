@@ -77,10 +77,11 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.artifact_name }}
 
-  # The whole suite again under AddressSanitizer, then under gcdebug (asan
-  # plus the collector's root verifier, see CLAUDE.md). A use-after-free or a
-  # dangling GC root often still prints "ok" on a release build; here it
-  # fails the run. Leak checking is off: the interpreter does not free
+  # The whole suite on Linux under AddressSanitizer, and under gcdebug (asan
+  # plus the collector's root verifier, see CLAUDE.md). The macOS job's
+  # ./run_tests already uses ASan+UBSan; this adds Linux and the GC root
+  # checks, which turn a dangling root into a failure instead of a crash one
+  # run in five. Leak checking is off: the interpreter does not free
   # everything at exit, and that is not what these runs are for.
   sanitizers:
     name: Tests under ${{ matrix.target }}
