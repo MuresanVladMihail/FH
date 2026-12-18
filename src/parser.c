@@ -1252,126 +1252,122 @@ err:
     return NULL;
 }
 
+/*
+ * break; or continue;, after the keyword, into stmt. Without its ';' it is an
+ * error. The error used to be set and the statement kept anyway, with the
+ * token in the ';''s place dropped: `break print(i);` ran as `break; (i);`.
+ */
+static int parse_stmt_jump(struct fh_parser *p, struct fh_p_stmt *stmt, enum fh_stmt_type type) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_punct(&tok, ';')) {
+        fh_parse_error_expected(p, tok.loc, "';'");
+        return -1;
+    }
+    stmt->type = type;
+    return 0;
+}
+
+/* let name [= expr] ;, after the 'let', into stmt. */
+static int parse_stmt_let(struct fh_parser *p, struct fh_p_stmt *stmt) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_symbol(&tok)) {
+        fh_parse_error_expected(p, tok.loc, "variable name");
+        return -1;
+    }
+    stmt->data.decl.var = tok.data.symbol_id;
+
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (tok_is_punct(&tok, ';')) {
+        stmt->data.decl.val = NULL;
+    } else if (tok_is_op(&tok, "=")) {
+        stmt->data.decl.val = parse_expr(p, true, ";");
+        if (!stmt->data.decl.val)
+            return -1;
+    } else {
+        fh_parse_error_expected(p, tok.loc, "'=' or ';'");
+        return -1;
+    }
+    stmt->type = STMT_VAR_DECL;
+    return 0;
+}
+
+/* return [expr] ;, after the 'return', into stmt. */
+static int parse_stmt_return(struct fh_parser *p, struct fh_p_stmt *stmt) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    stmt->data.ret.val = NULL;
+    if (!tok_is_punct(&tok, ';')) {
+        unget_token(p, &tok);
+        stmt->data.ret.val = parse_expr(p, true, ";");
+        if (!stmt->data.ret.val)
+            return -1;
+    }
+    stmt->type = STMT_RETURN;
+    return 0;
+}
+
+/*
+ * A statement that is not an if or a loop, from tok, its first token, into
+ * stmt. stmt keeps the type STMT_NONE until it is whole, so on an error it
+ * owns nothing and the caller only has to free it.
+ */
+static int parse_simple_stmt(struct fh_parser *p, struct fh_token *tok, struct fh_p_stmt *stmt) {
+    if (tok_is_punct(tok, ';')) {
+        stmt->type = STMT_EMPTY;
+        return 0;
+    }
+    if (tok_is_keyword(tok, KW_BREAK))
+        return parse_stmt_jump(p, stmt, STMT_BREAK);
+    if (tok_is_keyword(tok, KW_CONTINUE))
+        return parse_stmt_jump(p, stmt, STMT_CONTINUE);
+    if (tok_is_keyword(tok, KW_LET))
+        return parse_stmt_let(p, stmt);
+    if (tok_is_keyword(tok, KW_RETURN))
+        return parse_stmt_return(p, stmt);
+    if (tok_is_punct(tok, '{')) {
+        unget_token(p, tok);
+        if (!parse_block(p, tok, &stmt->data.block))
+            return -1;
+        stmt->type = STMT_BLOCK;
+        return 0;
+    }
+    unget_token(p, tok);
+    stmt->data.expr = parse_expr(p, true, ";");
+    if (!stmt->data.expr)
+        return -1;
+    stmt->type = STMT_EXPR;
+    return 0;
+}
 
 static struct fh_p_stmt *parse_stmt(struct fh_parser *p) {
     struct fh_token tok;
-
     if (get_token(p, &tok) < 0)
         return NULL;
 
-    // if
-    if (tok_is_keyword(&tok, KW_IF)) {
+    if (tok_is_keyword(&tok, KW_IF))
         return parse_stmt_if(p);
-    }
-
-    // elif
-    if (tok_is_keyword(&tok, KW_ELIF)) {
-        fh_parse_error_expected(p, tok.loc, "stray 'elif'");
-    }
-
-    // while
-    if (tok_is_keyword(&tok, KW_WHILE)) {
+    // An elif that does not follow an if's statement. The error was set and
+    // then lost: the elif was parsed again as an expression.
+    if (tok_is_keyword(&tok, KW_ELIF))
+        return fh_parse_error(p, tok.loc, "'elif' without a previous 'if'");
+    if (tok_is_keyword(&tok, KW_WHILE))
         return parse_stmt_while(p);
-    }
-
-    // repeat
-    if (tok_is_keyword(&tok, KW_REPEAT)) {
+    if (tok_is_keyword(&tok, KW_REPEAT))
         return parse_stmt_repeat(p);
-    }
-
-    // for
-    if (tok_is_keyword(&tok, KW_FOR)) {
+    if (tok_is_keyword(&tok, KW_FOR))
         return parse_stmt_for(p);
-    }
 
     struct fh_p_stmt *stmt = new_stmt(p, tok.loc, STMT_NONE, 0);
     if (!stmt)
         return NULL;
-
-    // ;
-    if (tok_is_punct(&tok, ';')) {
-        stmt->type = STMT_EMPTY;
-        return stmt;
-    }
-
-    // break;
-    if (tok_is_keyword(&tok, KW_BREAK)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (!tok_is_punct(&tok, ';'))
-            fh_parse_error_expected(p, tok.loc, "';'");
-        stmt->type = STMT_BREAK;
-        return stmt;
-    }
-
-    // continue;
-    if (tok_is_keyword(&tok, KW_CONTINUE)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (!tok_is_punct(&tok, ';'))
-            fh_parse_error_expected(p, tok.loc, "';'");
-        stmt->type = STMT_CONTINUE;
-        return stmt;
-    }
-
-    // let name [= expr] ;
-    if (tok_is_keyword(&tok, KW_LET)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (!tok_is_symbol(&tok)) {
-            fh_parse_error_expected(p, tok.loc, "variable name");
-            goto err;
-        }
-        stmt->data.decl.var = tok.data.symbol_id;
-
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (tok_is_punct(&tok, ';')) {
-            stmt->data.decl.val = NULL;
-        } else if (tok_is_op(&tok, "=")) {
-            stmt->data.decl.val = parse_expr(p, true, ";");
-            if (!stmt->data.decl.val) {
-                goto err;
-            }
-        } else {
-            fh_parse_error_expected(p, tok.loc, "'=' or ';'");
-            goto err;
-        }
-        stmt->type = STMT_VAR_DECL;
-        return stmt;
-    }
-
-    // { ... }
-    if (tok_is_punct(&tok, '{')) {
-        unget_token(p, &tok);
-        if (!parse_block(p, &tok, &stmt->data.block))
-            goto err;
-        stmt->type = STMT_BLOCK;
-        return stmt;
-    }
-
-    // return [expr] ;
-    if (tok_is_keyword(&tok, KW_RETURN)) {
-        if (get_token(p, &tok) < 0)
-            goto err;
-        if (tok_is_punct(&tok, ';')) {
-            stmt->data.ret.val = NULL;
-        } else {
-            unget_token(p, &tok);
-            stmt->data.ret.val = parse_expr(p, true, ";");
-            if (!stmt->data.ret.val)
-                goto err;
-        }
-        stmt->type = STMT_RETURN;
-        return stmt;
-    }
-
-    // expr ;
-    unget_token(p, &tok);
-    stmt->data.expr = parse_expr(p, true, ";");
-    if (!stmt->data.expr)
+    if (parse_simple_stmt(p, &tok, stmt) < 0)
         goto err;
-    stmt->type = STMT_EXPR;
     return stmt;
 
 err:
