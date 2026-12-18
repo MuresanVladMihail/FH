@@ -88,6 +88,12 @@ good_deep() {
     check "$2" 0 "$1"
 }
 
+# good_file OUTPUT CODE: CODE as a script file runs, and prints OUTPUT.
+good_file() {
+    run_file "$2"
+    check "$2" 0 "$1"
+}
+
 # repeat N TEXT: TEXT, N times over, in $r.
 repeat() {
     r=""
@@ -143,7 +149,7 @@ bad "1:20: invalid character: '@'" 'let f = fn(a = 1): @'
 bad "1:26: invalid character: '@'" 'let f = fn(a = 1): "doc" @'
 bad "1:25: expected variable name" 'let f = fn(a = 1) { let = 2; };'
 bad "1:27: expected variable name" 'let f = fn(): "doc" { let = 2; };'
-bad "1:21: expected ';' or '{'" 'let f = fn(): "doc" (a) {};'
+bad "1:21: expected '{'" 'let f = fn(): "doc" (a) {};'
 bad "1:18: expected '(' or operator" 'let f = fn(a = 1 b) {};'
 bad "1:17: expected ')' or ','" 'let f = fn(a, a b) {};'
 bad "1:12: invalid character: '@'" 'let f = fn(@'
@@ -167,6 +173,15 @@ bad "1:4: expected '('" 'fn f() {}'
 # The docstring of a function in an expression used to be left behind.
 good "7" 'let f = fn(): "seven" { return 7; }; print(f());'
 good "8" 'let f = fn: "no parentheses" { return 8; }; print(f());'
+
+# A function in an expression took the ';' that ended the statement for its
+# body, and the parse failed at whatever came after it. It needs its braces.
+# A named function may still have a ';' for no body.
+bad "1:13: expected '{'" 'let f = fn();'
+bad "1:18: expected '{'" 'let f = fn(): "d";  print(f());'
+bad "1:18: expected '{'" 'let f = fn(a = 1);'
+good_file "true" 'fn nothing();
+fn main() { print(nothing() == null); }'
 
 # --- repeat, if, while, for, blocks and return ---
 

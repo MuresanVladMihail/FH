@@ -217,14 +217,22 @@ for (let i = 0; i < 3; i = i + 1) {
 ```
 
 A function definition can carry a docstring, retrievable with
-`docstring(fn)`:
+`docstring(fn)`, and so can a function expression: every closure made of
+it has it.
 
 ```
 fn area(w, h) : "computes the area of a rectangle" {
     return w * h;
 }
 docstring(area);   # "computes the area of a rectangle"
+
+let double = fn(x) : "doubles x" { return 2 * x; };
+docstring(double); # "doubles x"
 ```
+
+A function expression needs its braces, even for an empty body:
+`let f = fn() {};`. A named function may have a `;` instead, for none:
+`fn nothing();`.
 
 Statements and expressions may nest at most 200 levels deep. A
 parenthesis, a block, a statement inside another, a function's body and

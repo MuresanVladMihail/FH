@@ -306,6 +306,7 @@ static struct fh_func_def *new_func_def(struct fh_compiler *c, struct fh_src_loc
     func_def->code_src_loc = NULL;
     func_def->code_src_loc_size = 0;
     func_def->code_creation_loc = loc;
+    func_def->doc_string = NULL;
     if (name) {
         func_def->name = fh_make_string(c->prog, true, name);
         if (!func_def->name)
@@ -1853,6 +1854,13 @@ static int compile_inner_func_to_reg_special(struct fh_compiler *c, struct fh_sr
     struct fh_func_def *func_def = new_func_def(c, loc, name, expr->n_params);
     if (!func_def || compile_func(c, loc, expr, func_def, fi) < 0)
         return -1;
+    // Each closure made of it gets the docstring, fn(): "doc" {...}. It was
+    // parsed, and then dropped: docstring() gave "".
+    if (expr->doc_string) {
+        func_def->doc_string = fh_make_string(c->prog, true, expr->doc_string);
+        if (!func_def->doc_string)
+            return fh_compiler_error(c, loc, "out of memory");
+    }
 
     // Every function expression gets its own func_def. Two of them are never
     // the same function even when their code is: each has its own name and

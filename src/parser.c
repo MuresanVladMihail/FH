@@ -30,7 +30,7 @@
 static struct fh_p_stmt_block *parse_block(struct fh_parser *p, struct fh_token *tok,
                                            struct fh_p_stmt_block *block);
 
-static struct fh_p_expr *parse_func(struct fh_parser *p);
+static struct fh_p_expr *parse_func(struct fh_parser *p, bool is_named);
 
 static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char *stop_chars);
 
@@ -498,7 +498,7 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 fh_parse_error_expected(p, tok.loc, "'(' or operator");
                 goto err;
             }
-            struct fh_p_expr *func = parse_func(p);
+            struct fh_p_expr *func = parse_func(p, false);
             if (!func)
                 goto err;
             if (push_operand(p, &opns, func) < 0)
@@ -1604,8 +1604,12 @@ static int parse_doc_string(struct fh_parser *p, struct fh_p_expr *func) {
  * parentheses may be left out before a docstring: fn: "doc" {...}. Anything
  * else in their place is an error. It used to be dropped, so `fn {{...}`
  * parsed, as a function whose body was the inner block.
+ *
+ * A named function's body may be a ';', for none. A function in an expression
+ * must have its braces: it took the ';' that ended the statement, as in
+ * `let f = fn();`, and the parse failed at the next statement.
  */
-static struct fh_p_expr *parse_func(struct fh_parser *p) {
+static struct fh_p_expr *parse_func(struct fh_parser *p, bool is_named) {
     struct fh_token tok;
     struct func_params params;
     params.n = 0;
@@ -1628,7 +1632,7 @@ static struct fh_p_expr *parse_func(struct fh_parser *p) {
         fh_parse_error_expected(p, tok.loc, "'('");
         goto err;
     }
-    if (!parse_block_after_first_token(p, &tok, &func->data.func.body, /*allow_semicolon=*/true))
+    if (!parse_block_after_first_token(p, &tok, &func->data.func.body, is_named))
         goto err;
     return func;
 
@@ -1652,7 +1656,7 @@ static struct fh_p_named_func *parse_named_func(struct fh_parser *p) {
     func->name = tok.data.symbol_id;
 
     // rest of function
-    func->func = parse_func(p);
+    func->func = parse_func(p, true);
     if (!func->func) {
         free(func);
         return NULL;

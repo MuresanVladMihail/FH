@@ -1,4 +1,3 @@
-
 fn n() {
 
 }
@@ -13,10 +12,33 @@ fn a1() : "This fn doesn't do anything"
 {
 }
 
+# A function expression's docstring was parsed, and then dropped: docstring()
+# gave "" for every closure made of it. Each one has it now, however many are
+# made, and after a collection.
+fn closures() {
+    let f = fn(x): "doubles x" { return 2 * x; };
+    assert(docstring(f) == "doubles x");
+    assert(f(21) == 42);
+    assert(docstring(fn: "no parentheses" {}) == "no parentheses");
+    assert(docstring(fn() {}) == "");
+
+    let made = [];
+    for (let i = 0; i < 3; i++)
+        append(made, fn(): "made in a loop" { return i; });
+    gc();
+    for (let i = 0; i < len(made); i++)
+        assert(docstring(made[i]) == "made in a loop");
+
+    let outer = fn(): "outer" { return fn(): "inner" {}; };
+    assert(docstring(outer) == "outer");
+    assert(docstring(outer()) == "inner");
+}
+
 fn main() {
     assert(docstring(a) == "I'm supposed to print a message");
     assert(docstring(a1) == "This fn doesn't do anything");
     assert(docstring(n) == "");
+    closures();
 
     print('ok\n');
 }

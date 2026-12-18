@@ -170,7 +170,7 @@ struct fh_closure *fh_make_closure(struct fh_program *prog, bool pinned,
     c->gc_next_container = NULL;
     c->func_def = func_def;
     c->n_upvals = func_def->n_upvals;
-    c->doc_string = NULL;
+    c->doc_string = func_def->doc_string;
     return c;
 }
 
@@ -179,6 +179,7 @@ struct fh_func_def *fh_make_func_def(struct fh_program *prog, bool pinned) {
     if (!func_def)
         return NULL;
     func_def->gc_next_container = NULL;
+    func_def->doc_string = NULL;
     return func_def;
 }
 
