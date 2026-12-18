@@ -1659,8 +1659,8 @@
       "signatures": [
         "string_substr(s, start, len)"
       ],
-      "doc": "Returns the `len`-byte substring of `s` starting at byte `start`.",
-      "doc_html": "Returns the <code>len</code>-byte substring of <code>s</code> starting at byte <code>start</code>.",
+      "doc": "Returns the `len`-byte substring of `s` starting at byte `start`; a `len` past the end of `s` stops at the end.",
+      "doc_html": "Returns the <code>len</code>-byte substring of <code>s</code> starting at byte <code>start</code>; a <code>len</code> past the end of <code>s</code> stops at the end.",
       "namespaced": "string.substr",
       "namespaced_signatures": [
         "string.substr(s, start, len)"
