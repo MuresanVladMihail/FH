@@ -81,8 +81,10 @@ jobs:
   # plus the collector's root verifier, see CLAUDE.md). The macOS job's
   # ./run_tests already uses ASan+UBSan; this adds Linux and the GC root
   # checks, which turn a dangling root into a failure instead of a crash one
-  # run in five. Leak checking is off: the interpreter does not free
-  # everything at exit, and that is not what these runs are for.
+  # run in five. LeakSanitizer is on too (Linux only): no test leaks at
+  # exit, so a leak in any of them, the CLI tests (tests/test_*.sh) included,
+  # fails the run. It was off until a parser error path leaked in `fh -e` and
+  # only CLove's CI noticed.
   sanitizers:
     name: Tests under ${{ matrix.target }}
     needs: version
@@ -92,7 +94,7 @@ jobs:
       matrix:
         target: [asan, gcdebug]
     env:
-      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+      ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
