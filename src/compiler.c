@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <limits.h>
 
 #include "compiler.h"
 #include "stack.h"
@@ -11,32 +12,44 @@
 #include "bytecode.h"
 #include "program.h"
 
-// Helper function to compute Levenshtein distance
+/* The longest name a "did you mean" suggestion is looked for with, and how
+ * many edits away from the name it may be. */
+#define SUGGEST_MAX_NAME_LEN 100
+#define SUGGEST_MAX_DISTANCE 2
+
+/*
+ * The edit distance between s1 and s2, or INT_MAX when either is longer than
+ * SUGGEST_MAX_NAME_LEN or there is no memory. It keeps one row, on the heap.
+ * Its 101 x 101 matrix on the stack was inlined through compile_var() into
+ * compile_expr(), and so was in the frame of every expression being compiled:
+ * 40 KB a level of nesting, and a few hundred levels overflowed the stack.
+ */
 static int levenshtein_distance(const char *s1, const char *s2) {
-    int len1 = strlen(s1);
-    int len2 = strlen(s2);
-
-    // Use a simple array for small strings
-    if (len1 > 100 || len2 > 100) return 999;  // Too long, skip
-
-    int matrix[101][101];
-
-    for (int i = 0; i <= len1; i++) matrix[i][0] = i;
-    for (int j = 0; j <= len2; j++) matrix[0][j] = j;
-
-    for (int i = 1; i <= len1; i++) {
-        for (int j = 1; j <= len2; j++) {
-            int cost = (s1[i - 1] == s2[j - 1]) ? 0 : 1;
-            int del = matrix[i - 1][j] + 1;
-            int ins = matrix[i][j - 1] + 1;
-            int sub = matrix[i - 1][j - 1] + cost;
-
-            matrix[i][j] = del < ins ? del : ins;
-            if (sub < matrix[i][j]) matrix[i][j] = sub;
+    const size_t len1 = strlen(s1);
+    const size_t len2 = strlen(s2);
+    if (len1 > SUGGEST_MAX_NAME_LEN || len2 > SUGGEST_MAX_NAME_LEN)
+        return INT_MAX;
+    int *row = malloc((len2 + 1) * sizeof(int));
+    if (!row)
+        return INT_MAX;
+    for (size_t j = 0; j <= len2; j++)
+        row[j] = (int)j;
+    for (size_t i = 1; i <= len1; i++) {
+        int diagonal = row[0]; // the distance of s1[..i-1] and s2[..j-1]
+        row[0] = (int)i;
+        for (size_t j = 1; j <= len2; j++) {
+            const int above = row[j];
+            const int substitute = diagonal + (s1[i - 1] != s2[j - 1]);
+            const int remove = above + 1;
+            const int insert = row[j - 1] + 1;
+            const int edit = remove < insert ? remove : insert;
+            row[j] = substitute < edit ? substitute : edit;
+            diagonal = above;
         }
     }
-
-    return matrix[len1][len2];
+    const int distance = row[len2];
+    free(row);
+    return distance;
 }
 
 #define TMP_VARIABLE     ((fh_symbol_id)-1)
@@ -173,10 +186,15 @@ void fh_destroy_compiler(struct fh_compiler *c) {
     func_info_stack_free(&c->funcs);
 }
 
-static struct func_info *new_func_info(struct fh_compiler *c, struct fh_src_loc loc, struct func_info *parent) {
-    struct func_info *fi = func_info_stack_push(&c->funcs, NULL);
+static struct func_info *new_func_info(struct fh_compiler *c, struct fh_src_loc loc,
+                                       struct func_info *parent) {
+    struct func_info *fi = malloc(sizeof(struct func_info));
     if (!fi)
         return NULL;
+    if (!func_info_stack_push(&c->funcs, &fi)) {
+        free(fi);
+        return NULL;
+    }
 
     fi->parent = parent;
     fi->num_regs = 0;
@@ -189,29 +207,31 @@ static struct func_info *new_func_info(struct fh_compiler *c, struct fh_src_loc 
     block_info_stack_init(&fi->blocks);
     fi->last_instr_src_loc = loc;
     fh_init_buffer(&fi->code_src_loc);
-
-    return func_info_stack_top(&c->funcs);
+    return fi;
 }
 
 static void pop_func_info(struct fh_compiler *c) {
-    struct func_info fi;
+    struct func_info *fi;
     if (func_info_stack_pop(&c->funcs, &fi) < 0)
         return;
-    reg_stack_free(&fi.regs);
-    int_stack_free(&fi.break_addrs);
-    int_stack_free(&fi.continue_addrs);
-    code_stack_free(&fi.code);
-    value_stack_free(&fi.consts);
-    upval_def_stack_free(&fi.upvals);
-    block_info_stack_free(&fi.blocks);
-    fh_destroy_buffer(&fi.code_src_loc);
+    reg_stack_free(&fi->regs);
+    int_stack_free(&fi->break_addrs);
+    int_stack_free(&fi->continue_addrs);
+    code_stack_free(&fi->code);
+    value_stack_free(&fi->consts);
+    upval_def_stack_free(&fi->upvals);
+    block_info_stack_free(&fi->blocks);
+    fh_destroy_buffer(&fi->code_src_loc);
+    free(fi);
 }
 
 static struct func_info *get_cur_func_info(struct fh_compiler *c, struct fh_src_loc loc) {
-    struct func_info *fi = func_info_stack_top(&c->funcs);
-    if (!fi)
+    struct func_info **top = func_info_stack_top(&c->funcs);
+    if (!top) {
         fh_compiler_error(c, loc, "INTERNAL COMPILER ERROR: no current function");
-    return fi;
+        return NULL;
+    }
+    return *top;
 }
 
 static struct block_info *new_block_info(struct func_info *fi) {
@@ -779,6 +799,54 @@ static int rk_from_const(struct fh_compiler *c, struct fh_src_loc loc, const int
     return reg;
 }
 
+/* The name of a local variable of the current function that var is probably
+ * a misspelling of, or NULL. */
+static const char *suggest_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_id var) {
+    struct func_info *fi = get_cur_func_info(c, loc);
+    if (!fi)
+        return NULL;
+    const char *var_name = get_ast_symbol_name(c, var);
+    const char *suggestion = NULL;
+    int min_distance = SUGGEST_MAX_DISTANCE + 1;
+    for (int i = 0; i < reg_stack_size(&fi->regs); i++) {
+        const struct reg_info *ri = reg_stack_item(&fi->regs, i);
+        const char *candidate = ri->var != TMP_VARIABLE ? get_ast_symbol_name(c, ri->var) : NULL;
+        const int dist = candidate ? levenshtein_distance(var_name, candidate) : INT_MAX;
+        if (dist < min_distance) {
+            min_distance = dist;
+            suggestion = candidate;
+        }
+    }
+    return suggestion;
+}
+
+static int compile_unknown_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_id var) {
+    const char *var_name = get_ast_symbol_name(c, var);
+    const char *suggestion = suggest_var(c, loc, var);
+    if (suggestion)
+        return fh_compiler_error(c, loc, "unknown variable or function '%s'. Did you mean '%s'?",
+                                 var_name, suggestion);
+    return fh_compiler_error(c, loc, "unknown variable or function '%s'", var_name);
+}
+
+static int compile_global_var(struct fh_compiler *c, struct fh_src_loc loc, const char *name) {
+    // Add variable name as string constant
+    const int k = add_const_string_cstr(c, loc, name);
+    if (k < 0)
+        return -1;
+
+    // Allocate register and generate GETGLOBAL instruction
+    const int reg = alloc_reg(c, loc, TMP_VARIABLE);
+    if (reg < 0)
+        return -1;
+    const int name_rk = rk_from_const(c, loc, k);
+    if (name_rk < 0)
+        return -1;
+    if (add_instr(c, loc, MAKE_INSTR_AB(OPC_GETGLOBAL, reg, name_rk)) < 0)
+        return -1;
+    return reg;
+}
+
 static int compile_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_id var) {
     // local variable
     const int reg = get_var_reg(c, loc, var);
@@ -799,60 +867,16 @@ static int compile_var(struct fh_compiler *c, struct fh_src_loc loc, fh_symbol_i
     }
 
     // global variable
-    const char *gvar_name = get_ast_symbol_name(c, var);
-    if (fh_get_global_var(c->prog, gvar_name)) {
-        // Add variable name as string constant
-        const int k = add_const_string_cstr(c, loc, gvar_name);
-        if (k < 0)
-            return -1;
+    const char *name = get_ast_symbol_name(c, var);
+    if (fh_get_global_var(c->prog, name))
+        return compile_global_var(c, loc, name);
 
-        // Allocate register and generate GETGLOBAL instruction
-        const int reg = alloc_reg(c, loc, TMP_VARIABLE);
-        if (reg < 0)
-            return -1;
-        const int name_rk = rk_from_const(c, loc, k);
-        if (name_rk < 0)
-            return -1;
-        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_GETGLOBAL, reg, name_rk)) < 0)
-            return -1;
-        return reg;
-    }
+    // global function. Out of memory for its constant, it was reported an
+    // unknown variable.
+    if (fh_get_global_func_by_name(c->prog, name) || fh_get_c_func_by_name(c->prog, name))
+        return rk_from_const(c, loc, add_const_global_func(c, loc, var));
 
-    // global function
-    const int k = add_const_global_func(c, loc, var);
-    if (k >= 0)
-        return rk_from_const(c, loc, k);
-
-    // Variable not found - try to suggest similar names
-    const char *var_name = get_ast_symbol_name(c, var);
-    const char *suggestion = NULL;
-    int min_distance = 3;  // Only suggest if distance <= 2
-
-    // Search through local variables
-    struct func_info *fi = get_cur_func_info(c, loc);
-    if (fi) {
-        for (int i = 0; i < reg_stack_size(&fi->regs); i++) {
-            const struct reg_info *ri = reg_stack_item(&fi->regs, i);
-            if (ri->var != TMP_VARIABLE) {
-                const char *candidate = get_ast_symbol_name(c, ri->var);
-                if (candidate) {
-                    int dist = levenshtein_distance(var_name, candidate);
-                    if (dist < min_distance) {
-                        min_distance = dist;
-                        suggestion = candidate;
-                    }
-                }
-            }
-        }
-    }
-
-    // Return error with suggestion if found
-    if (suggestion) {
-        return fh_compiler_error(c, loc, "unknown variable or function '%s'. Did you mean '%s'?",
-                                var_name, suggestion);
-    }
-
-    return fh_compiler_error(c, loc, "unknown variable or function '%s'", var_name);
+    return compile_unknown_var(c, loc, var);
 }
 
 static bool is_test_bin_op(struct fh_p_expr_bin_op *expr) {

@@ -57,7 +57,14 @@ struct func_info {
     struct fh_buffer code_src_loc;
 };
 
-DECLARE_STACK(func_info_stack, struct func_info);
+/* The functions being compiled, innermost on top. Each func_info has an
+ * allocation of its own, which never moves: the compiler holds pointers to
+ * them, a func_info's parent and the fi of every compile_func() under way,
+ * while a function nested in it is pushed. In one array, they moved when it
+ * grew, past 512 nested functions, and every one of those pointers was left
+ * dangling. */
+typedef struct func_info *func_info_ptr;
+DECLARE_STACK(func_info_stack, func_info_ptr);
 
 struct fh_compiler {
     struct fh_program *prog;
