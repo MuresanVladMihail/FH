@@ -9,5 +9,24 @@ fn main()
         assert(len(file) > 0);
     }
     io_tar_close(tar);
+
+    # With no handle, these two used to read an argument that was not there:
+    # whatever the VM stack, or pcall()'s own buffer, held in its place.
+    let r = pcall(io_tar_close);
+    assert(!r.ok && r.error == "io_tar_close(): expected 1 argument(s), got 0", r.error);
+    r = pcall(io_tar_write_finalize);
+    assert(!r.ok && r.error == "io_tar_write_finalize(): expected 1 argument(s), got 0", r.error);
+
+    # Called directly, io_tar_close() found the handle that io_tar_list()
+    # had been given in the same register, and closed it.
+    let kept = io_tar_open("tests/test_package/test.fhpack");
+    let c = pcall(fn(handle) {
+        io_tar_list(handle);
+        io_tar_close();
+    }, kept);
+    assert(!c.ok, "io_tar_close() with no handle did not fail");
+    assert(len(io_tar_read(kept, "main.fh")) > 0);
+    io_tar_close(kept);
+
     print("ok\n");
 }

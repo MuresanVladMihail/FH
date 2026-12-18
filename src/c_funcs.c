@@ -876,6 +876,8 @@ static int fn_io_tar_open(struct fh_program *prog, struct fh_value *ret, struct 
     const char *mode = fh_optstring(args, n_args, 1, "r");
 
     mtar_t *tar = malloc(sizeof(mtar_t));
+    if (!tar)
+        return fh_set_error(prog, "io_tar_open(): out of memory");
 
     if (mtar_open(tar, path, mode) != MTAR_ESUCCESS) {
         free(tar);
@@ -993,7 +995,7 @@ static int fn_io_tar_write_data(struct fh_program *prog, struct fh_value *ret, s
 }
 
 static int fn_io_tar_write_finalize(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {
-    UNUSED(n_args);
+    FH_REQUIRE_EXACT_ARGS(prog, "io_tar_write_finalize()", 1, n_args);
     if (!fh_is_c_obj_of_type(&args[0], FH_IO_TAR_STRUCT_ID)) {
         return fh_set_error(prog, "Expected tar object as first argument");
     }
@@ -1006,7 +1008,7 @@ static int fn_io_tar_write_finalize(struct fh_program *prog, struct fh_value *re
 }
 
 static int fn_io_tar_close(struct fh_program *prog, struct fh_value *ret, struct fh_value *args, int n_args) {
-    UNUSED(n_args);
+    FH_REQUIRE_EXACT_ARGS(prog, "io_tar_close()", 1, n_args);
     if (!fh_is_c_obj_of_type(&args[0], FH_IO_TAR_STRUCT_ID)) {
         return fh_set_error(prog, "Expected tar object as first argument");
     }
