@@ -300,6 +300,38 @@ extern char *fh_main_file_packed;
 extern mtar_t fh_tar;
 extern mtar_header_t fh_tar_header;
 
+/*
+ * Networking (the net_* functions, src/net/).
+ *
+ * A script can open UDP ports and talk to other computers with it. A program
+ * that embeds FH and does not want that has two ways to say so:
+ *
+ * - Build with -DFH_NO_NET. No network code is compiled in, and no network
+ *   library is needed to link. This is automatic for Emscripten.
+ * - Call fh_set_net_enabled(prog, false), at any time. It covers programs
+ *   that the script starts with eval() too. Sessions that are already open
+ *   stay open.
+ *
+ * Either way the functions still exist, so the same scripts load everywhere:
+ * net_is_supported() answers false, and net_host() and net_client() raise an
+ * error. Packets and snapshots, which are only memory, keep working.
+ */
+bool fh_net_is_supported(void); /* false in a FH_NO_NET build */
+
+void fh_set_net_enabled(struct fh_program *prog, bool enabled);
+
+/*
+ * Sends what is waiting and keeps every open session alive, without waiting
+ * for anything. Call it once per frame, after the script's update: the script
+ * may be loading something and not call net_poll() for a while, and the other
+ * side would take it for gone. What arrives is kept for the next net_poll().
+ */
+void fh_net_service(void);
+
+#define FH_NET_HISTORY_STRUCT_ID (-106)
+#define FH_NET_SCHEMA_STRUCT_ID (-105)
+#define FH_NET_PACKET_STRUCT_ID (-104)
+#define FH_NET_SESSION_STRUCT_ID (-103)
 #define FH_IO_TAR_STRUCT_ID (-102)
 #define FH_IO_STRUCT_ID (-101)
 #define FH_TIME_STRUCT_ID (-100)

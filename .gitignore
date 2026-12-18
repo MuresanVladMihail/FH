@@ -318,3 +318,8 @@ obj/
 # Xmake cache
 .xmake/
 build/
+
+# Built by `make fuzz-net`
+/tests/net/fuzz
+/tests/net/fuzz.exe
+/tests/net/fuzz.dSYM/

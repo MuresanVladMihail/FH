@@ -24,6 +24,13 @@ fn test_same_functions() {
     assert(io.tar.write_finalize == io_tar_write_finalize);
     assert(io.tar.close == io_tar_close);
     assert(io.tar_open == null);
+
+    # and so are the parts of net
+    assert(net.host == net_host);
+    assert(net.packet.write_bits == net_packet_write_bits);
+    assert(net.schema.new == net_schema_new);
+    assert(net.history.read == net_history_read);
+    assert(net.packet_new == null);
 }
 
 fn test_calls() {
@@ -39,7 +46,7 @@ fn test_calls() {
 }
 
 fn test_core_functions_stay_flat() {
-    # Only math, io, string, os and json are namespaces. gc is a function.
+    # Only math, io, string, os, json and net are namespaces. gc is a function.
     assert(type(gc) == "cfunc");
     assert(type(print) == "cfunc");
 }

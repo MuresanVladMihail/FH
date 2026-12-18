@@ -33,6 +33,15 @@ endif
 # there is no libdl, LoadLibrary comes from kernel32.
 ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
 	LIBS := $(filter-out -ldl,$(LIBS))
+ifneq ($(NET), 0)
+	LIBS += -lws2_32 -lwinmm
+endif
+endif
+
+# `make NET=0` leaves networking out: no socket code, nothing to link for it.
+# net_is_supported() is false then, and net_host() and net_client() fail.
+ifeq ($(NET), 0)
+	CFLAGS += -DFH_NO_NET
 endif
 
 OBJS = src/main.o
@@ -40,7 +49,8 @@ OBJS += src/crypto/bcrypt.o src/crypto/mt19937.o src/crypto/mt19937-jump.o src/c
 		src/tar/microtar.o src/regex/re.o src/vec/vec.o src/map/map.o src/util.o src/input.o src/buffer.o src/stack.o src/symtab.o \
 		src/operator.o src/tokenizer.o src/parser.o src/ast.o src/dump_ast.o \
 		src/compiler.o src/dump_bytecode.o src/vm.o src/gc.o \
-		src/map.o src/value.o src/array.o src/pool.o src/c_args.o src/src_loc.o src/program.o src/c_funcs.o src/cJSON.o
+		src/map.o src/value.o src/array.o src/pool.o src/c_args.o src/src_loc.o src/program.o src/c_funcs.o src/cJSON.o \
+		src/net/packet.o src/net/history.o src/net/transport.o src/net/net_funcs.o
 SRCS=$(patsubst %.o,%.c,$(OBJS)) 
 
 CHECK_SCRIPT = tests/test.fh
@@ -56,9 +66,10 @@ TARGETS =release
 # used TARGETS in a stamp file and force a full rebuild when it changes.
 LAST_TARGETS_FILE := .last_targets
 LAST_TARGETS := $(shell cat $(LAST_TARGETS_FILE) 2>/dev/null)
-ifneq ($(TARGETS),$(LAST_TARGETS))
+THIS_TARGETS := $(strip $(TARGETS) $(if $(filter 0,$(NET)),no-net))
+ifneq ($(THIS_TARGETS),$(LAST_TARGETS))
 $(shell touch $(SRCS) 2>/dev/null)
-$(shell echo $(TARGETS) > $(LAST_TARGETS_FILE))
+$(shell echo $(THIS_TARGETS) > $(LAST_TARGETS_FILE))
 endif
 
 ifeq ($(TARGETS), debug_dev)
@@ -193,7 +204,7 @@ asan:
 	        fh
 
 clean:
-	rm -f fh fh.exe src/*.o *~ src/lib/*.o src/map/*.o tests/dynamic_libraries/*.so
+	rm -f fh fh.exe src/*.o *~ src/*/*.o tests/dynamic_libraries/*.so tests/net/fuzz
 
 .PHONY: $(TARGETS) build clean check test dump_exported_symbols dynamic_lib_test install uninstall
 
@@ -203,3 +214,13 @@ test-gc: fh
 
 test-suite: fh
 	@set -e; for test in tests/test_*.fh; do echo "$$test"; ./fh "$$test"; done
+
+# Damaged packets, snapshots and datagrams, under ASan and UBSan. See
+# tests/net/fuzz.c.
+FUZZ_SECONDS = 5
+.PHONY: fuzz-net
+fuzz-net:
+	$(CC) -std=c99 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer \
+		$(if $(filter 0,$(NET)),-DFH_NO_NET) -o tests/net/fuzz \
+		tests/net/fuzz.c src/net/packet.c src/net/history.c src/net/transport.c $(LIBS)
+	./tests/net/fuzz $(FUZZ_SECONDS)

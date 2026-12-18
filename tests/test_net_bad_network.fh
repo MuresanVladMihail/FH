@@ -1,0 +1,101 @@
+# A slow line that loses one datagram in twenty: reliable messages arrive, all
+# of them and in order, and the last snapshot is the host's world.
+
+include "net_helpers.fh"
+
+fn main() {
+    if (!net_test_possible()) { return 0; }
+    math_randomseed(9);
+    let schema = net_schema_new([["id", 8], ["x", 14, 4, 6], ["y", 14, 4, 6]]);
+    let host = open_host({"players": 2});
+    let ana = join(host);
+    let all = [host, ana];
+    let peer = wait_for(all, host, "connect").peer;
+    wait_for(all, ana, "connect");
+    host.session:simulate({"delay": 40, "jitter": 20, "loss": 0.05});
+    ana.session:simulate({"delay": 40, "jitter": 20, "loss": 0.05});
+
+    let world = [];
+    for (let i = 0; i < 50; i++) { append(world, {"id": i, "x": 1000.0, "y": 1000.0}); }
+    let sent_orders = 0; let seen_orders = 0; let seen_claims = 0; let snapshots = 0; let sent_snapshots = 0;
+    let items = {};
+    let confirmed = 0;
+    let host_history = net_history_new(schema);
+    let ana_history = net_history_new(schema);
+
+    let host_listens = fn() {
+        host.listen();
+        let e = host.take("data");
+        while (e != null) {
+            if (e.channel == 0) {
+                assert(e.packet:read_bits(32) == seen_claims, "a claim out of order");
+                seen_claims = seen_claims + 1;
+            } else {
+                confirmed = e.packet:read_bits(32);
+            }
+            e = host.take("data");
+        }
+        assert(host.take("disconnect") == null, "the host lost ana");
+    };
+    let ana_listens = fn() {
+        ana.listen();
+        let e = ana.take("data");
+        while (e != null) {
+            if (e.channel == 0) {
+                assert(e.packet:read_bits(32) == seen_orders, "an order out of order");
+                seen_orders = seen_orders + 1;
+            } elif (ana_history:read(e.packet, items) != null) {
+                snapshots = snapshots + 1;
+            }
+            e = ana.take("data");
+        }
+        assert(ana.take("disconnect") == null, "ana lost the host");
+    };
+
+    let tick = 0;
+    let end = os_monotonic() + PATIENCE * 2;
+    let done = false;
+    while (!done) {
+        assert(os_monotonic() < end, "${seen_orders} of 150 orders, ${seen_claims} claims, ${snapshots} snapshots");
+        pause(0.004);
+        tick = tick + 1;
+        host_listens();
+        ana_listens();
+        let moving = tick <= 300;
+        if (moving) {
+            for (let i = 0; i < len(world); i++) { world[i].x = world[i].x + math_random(-8, 8) / 4.0; }
+            if (tick % 2 == 0) {
+                host.session:send(peer, 0, packet_of(sent_orders), true);
+                ana.session:send(0, 0, packet_of(sent_orders), true);
+                sent_orders = sent_orders + 1;
+            }
+        }
+        if (tick % 3 == 0) {
+            let p = net_packet_new();
+            host_history:write(p, world, tick, confirmed);
+            host.session:send(peer, 2, p);
+            sent_snapshots = sent_snapshots + 1;
+            ana.session:send(0, 1, packet_of(ana_history:tick()));
+        }
+        if (!moving && seen_orders == sent_orders && seen_claims == sent_orders) {
+            done = true;
+            for (let i = 0; i < len(world); i++) {
+                let seen = items[world[i].id];
+                if (seen == null || math_abs(seen.x - world[i].x) > 0.126) { done = false; }
+            }
+        }
+    }
+    assert(sent_orders == 150);
+    assert(snapshots > sent_snapshots / 2, "only ${snapshots} of ${sent_snapshots} snapshots arrived");
+    assert(snapshots < sent_snapshots, "nothing was lost: is the line really bad?");
+    let stats = host.session:stats(peer);
+    assert(stats.ping > 50, "a ping below 50 ms over a line with 80");
+
+    # Back to a good one, what is still on its way arrives.
+    host.session:simulate({});
+    ana.session:simulate({});
+    ana.session:close(3);
+    listen_until([host], "goodbye", fn() { return len(host.events) > 0; });
+    assert(host.take("disconnect").code == 3);
+    printf("ok (%d of %d snapshots arrived, ping %g ms)\n", snapshots, sent_snapshots, stats.ping);
+}
