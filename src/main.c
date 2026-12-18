@@ -3,8 +3,26 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
+#include <math.h>
 #include "fh.h"
 #include "program.h"
+
+/* What a script's main() returns is the exit status, as with C's exit(): a
+ * number, of which a POSIX parent only sees the low 8 bits. Only those are
+ * kept, on every system, because a negative result from fh_run_*() means that
+ * the script failed. Anything that is not a number, or is a float too big for
+ * an int, is 0. */
+#define EXIT_STATUS_MASK 0xff
+
+static int script_exit_status(const struct fh_value *ret) {
+    int64_t status = 0;
+    if (fh_is_integer(ret))
+        status = fh_get_integer(ret);
+    else if (fh_is_float(ret) && fabs(fh_get_float(ret)) <= INT_MAX)
+        status = (int64_t)fh_get_float(ret);
+    return (int)(status & EXIT_STATUS_MASK);
+}
 
 /* fh_run_string() compiles the string as the body of main(). The header has a
  * line of its own, numbered 0, so the code starts at line 1, column 1, and an
@@ -33,13 +51,11 @@ int fh_run_string(struct fh_program *prog, bool dump_bytecode, const char *strin
     if (dump_bytecode)
         fh_dump_bytecode(prog);
 
-    struct fh_value script_ret;
+    struct fh_value script_ret = fh_new_null();
     if (main_function_name != NULL && fh_call_function(prog, main_function_name, NULL, 0, &script_ret) < 0)
         return -1;
 
-    if (fh_is_float(&script_ret))
-        return (int) fh_get_float(&script_ret);
-    return 0;
+    return script_exit_status(&script_ret);
 }
 
 int fh_run_pack(struct fh_program *prog, bool dump_bytecode, const char *pack_path,
@@ -68,14 +84,11 @@ int fh_run_pack(struct fh_program *prog, bool dump_bytecode, const char *pack_pa
     for (int i = 0; i < n_args; i++)
         items[i + 1] = fh_new_string(prog, args[i]);
 
-    struct fh_value script_ret;
+    struct fh_value script_ret = fh_new_null();
     if (main_function_name != NULL && fh_call_function(prog, main_function_name, &script_args, 1, &script_ret) < 0)
         return -1;
 
-    if (fh_is_float(&script_ret))
-        return (int) fh_get_float(&script_ret);
-
-    return 0;
+    return script_exit_status(&script_ret);
 }
 
 int fh_run_script_file(struct fh_program *prog, bool dump_bytecode, const char *filename,
@@ -96,13 +109,11 @@ int fh_run_script_file(struct fh_program *prog, bool dump_bytecode, const char *
     for (int i = 0; i < n_args; i++)
         items[i + 1] = fh_new_string(prog, args[i]);
 
-    struct fh_value script_ret;
+    struct fh_value script_ret = fh_new_null();
     if (main_function_name != NULL && fh_call_function(prog, main_function_name, &script_args, 1, &script_ret) < 0)
         return -1;
 
-    if (fh_is_float(&script_ret))
-        return (int) fh_get_float(&script_ret);
-    return 0;
+    return script_exit_status(&script_ret);
 }
 
 #ifdef FH_USE_MAIN_FUNC

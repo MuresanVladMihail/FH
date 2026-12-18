@@ -1,5 +1,5 @@
 #!/bin/sh
-# The fh command line itself: what -e does.
+# The fh command line itself: -e, and the exit status.
 #
 #   sh tests/test_cli.sh [FH]          FH is the interpreter, ./fh by default
 #
@@ -11,6 +11,8 @@
 
 fh=${1:-./fh}
 failed=0
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
 
 # run COMMAND...: $out is everything COMMAND printed, on either stream, and
 # $status is its exit status.
@@ -90,6 +92,26 @@ expect_error "-e runs the code up to the error" "before"
 
 run "$fh" -e
 expect_error "-e without its argument" "option '-e' requires an argument"
+
+# --- what main() returns is the exit status, as with C's exit() ---
+
+run "$fh" -e 'return 3;'
+expect "an integer from main()" 3 ""
+
+run "$fh" -e 'return 2.5;'
+expect "a float from main()" 2 ""
+
+# The low 8 bits, as a POSIX parent would see them anyway; and no "ERROR:",
+# which is what a negative result from fh_run_*() used to mean.
+run "$fh" -e 'return -1;'
+expect "-1 from main()" 255 ""
+
+run "$fh" -e 'return "done";'
+expect "a string from main()" 0 ""
+
+printf 'fn main(args) {\n    return len(args) + 40;\n}\n' > "$tmp/status.fh"
+run "$fh" "$tmp/status.fh" one two
+expect "main() of a script file" 43 ""
 
 if [ "$failed" -ne 0 ]; then
     echo "$failed check(s) failed"
