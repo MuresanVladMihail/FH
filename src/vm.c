@@ -1727,6 +1727,10 @@ op_CMP_EQ: {
 op_CMP_EQI: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
+        // The type hint was wrong: vals_are_equali() would call them unequal
+        // (3 == 3.0 is true in FH), so take the generic compare.
+        if (!fh_is_integer(rb) || !fh_is_integer(rc))
+            goto op_CMP_EQ;
         cmp_test = (vals_are_equali(rb, rc) ^ (int) ra_i);
         if (cmp_test) pc++;
         DISPATCH();
@@ -1735,6 +1739,10 @@ op_CMP_EQI: {
 op_CMP_EQF: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
+        // The type hint was wrong: vals_are_equalf() would call them unequal
+        // (3 == 3.0 is true in FH), so take the generic compare.
+        if (!fh_is_float(rb) || !fh_is_float(rc))
+            goto op_CMP_EQ;
         cmp_test = vals_are_equalf(rb, rc) ^ (int) ra_i;
         if (cmp_test) pc++;
         DISPATCH();
@@ -1753,8 +1761,7 @@ op_CMP_GTI: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_integer(rb) || !fh_is_integer(rc)) {
-            vm_error(vm, "using '>' with non-integer values");
-            goto user_err;
+            goto op_CMP_GT; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.i > rc->data.i) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1766,8 +1773,7 @@ op_CMP_GTF: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_float(rb) || !fh_is_float(rc)) {
-            vm_error(vm, "using '>' with non-float values");
-            goto user_err;
+            goto op_CMP_GT; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.num > rc->data.num) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1787,8 +1793,7 @@ op_CMP_GEI: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_integer(rb) || !fh_is_integer(rc)) {
-            vm_error(vm, "using '>=' with non-integer values");
-            goto user_err;
+            goto op_CMP_GE; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.i >= rc->data.i) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1800,8 +1805,7 @@ op_CMP_GEF: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_float(rb) || !fh_is_float(rc)) {
-            vm_error(vm, "using '>=' with non-float values");
-            goto user_err;
+            goto op_CMP_GE; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.num >= rc->data.num) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1821,8 +1825,7 @@ op_CMP_LTF: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_float(rb) || !fh_is_float(rc)) {
-            vm_error(vm, "using '<' with non-float values");
-            goto user_err;
+            goto op_CMP_LT; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.num < rc->data.num) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1834,8 +1837,7 @@ op_CMP_LTI: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_integer(rb) || !fh_is_integer(rc)) {
-            vm_error(vm, "using '<' with non-integer values");
-            goto user_err;
+            goto op_CMP_LT; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.i < rc->data.i) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1855,8 +1857,7 @@ op_CMP_LEI: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_integer(rb) || !fh_is_integer(rc)) {
-            vm_error(vm, "using '<=' with non-integer values");
-            goto user_err;
+            goto op_CMP_LE; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.i <= rc->data.i) ^ (int) ra_i;
         if (cmp_test) pc++;
@@ -1868,8 +1869,7 @@ op_CMP_LEF: {
         struct fh_value *rb = LOAD_REG_OR_CONST(rb_i);
         struct fh_value *rc = LOAD_REG_OR_CONST(rc_i);
         if (!fh_is_float(rb) || !fh_is_float(rc)) {
-            vm_error(vm, "using '<=' with non-float values");
-            goto user_err;
+            goto op_CMP_LE; // the type hint was wrong: generic compare
         }
         cmp_test = (rb->data.num <= rc->data.num) ^ (int) ra_i;
         if (cmp_test) pc++;
