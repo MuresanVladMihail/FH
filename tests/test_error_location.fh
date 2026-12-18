@@ -105,6 +105,25 @@ fn recurse(n) {
     return recurse(n - 1);
 }
 
+# The peephole pass drops a MOV that changes nothing. It left that MOV's
+# source location behind, and every instruction after it took the location of
+# the one before: this division was reported at `a = a;`, and the one below
+# at `a = t`.
+fn after_self_move() {
+    let a = 1;
+    let b = 0;
+    a = a;
+    b = b;
+    return a / b;
+}
+
+fn after_swap_back() {
+    let a = 1;
+    let b = 0;
+    let t = a; a = t;
+    return a / b;
+}
+
 fn check(name, r, line, col, message) {
     assert(r.ok == false, name + ": no error");
     assert(r.error == message, name + ": error is " + r.error);
@@ -170,6 +189,9 @@ fn main() {
     assert(string_find(d.traceback, " frames before these\n") > 0, "traceback: " + d.traceback);
     assert(string_ends_with(d.traceback, "line 105, in recurse\n  File \"" + d.file + "\", line 103, in recurse\n"),
            "traceback: " + d.traceback);
+
+    check("after a MOV to itself", pcall(after_self_move), 117, 14, "division by zero");
+    check("after a MOV that swaps back", pcall(after_swap_back), 124, 14, "division by zero");
 
     print("ok\n");
 }
