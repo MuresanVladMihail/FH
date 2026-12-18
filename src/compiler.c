@@ -1805,71 +1805,6 @@ static int compile_map_lit(struct fh_compiler *c, struct fh_src_loc loc, struct 
     return map_reg;
 }
 
-static int get_func_inner_func_reg(struct func_info *fi, struct fh_func_def *func_def) {
-    /*
-        Rules for not matching:
-          - Discard any return types which have value (ex: return a, return 'foo' etc)
-          - If the number of constants, parameters, registers or upvalues is not the same, discard
-          - If one has a name and the other does not then discard
-    */
-    // enum fh_bc_opcode ret_opc = GET_INSTR_RA(func_def->code[func_def->code_size-1]);
-    enum fh_bc_opcode ret_opc = GET_INSTR_OP(func_def->code[func_def->code_size-1]);
-    if (ret_opc != 0)
-        return -1;
-    for (int i = value_stack_size(&fi->consts) - 1; i >= 0; i--) {
-        struct fh_value *vi = value_stack_item(&fi->consts, i);
-        if (vi->type == FH_VAL_FUNC_DEF) {
-            struct fh_func_def *def = (struct fh_func_def *) vi->data.obj;
-            ret_opc = GET_INSTR_OP(def->code[def->code_size-1]);
-            if ((def->name != NULL && func_def->name == NULL) ||
-                (def->name == NULL && func_def->name != NULL))
-                continue;
-            if (ret_opc != 0 ||
-                (def->n_regs != func_def->n_regs) ||
-                (def->n_consts != func_def->n_consts) ||
-                (def->n_params != func_def->n_params) ||
-                (def->n_upvals != func_def->n_upvals) ||
-                (def->code_size != func_def->code_size))
-                continue;
-            // Same code is not the same function if it reads different
-            // variables: `fn() { return x; }` and `fn() { return y; }` both
-            // compile to `getupval r0, u[0]; ret r0`, and only the upvalue
-            // list says which register u[0] is.
-            bool same_upvals = true;
-            for (int j = 0; j < def->n_upvals; j++) {
-                if (def->upvals[j].type != func_def->upvals[j].type ||
-                    def->upvals[j].num != func_def->upvals[j].num) {
-                    same_upvals = false;
-                    break;
-                }
-            }
-            if (!same_upvals)
-                continue;
-            // Check for same op codes
-            bool same_opcode = true;
-            for (int j = 0; j < def->code_size; j++) {
-                if (def->code[j] != func_def->code[j]) {
-                    same_opcode = false;
-                    break;
-                }
-            }
-            // Check for the same constants
-            if (same_opcode) {
-                bool same_consts = true;
-                for (int j = 0; j < def->n_consts; j++) {
-                    if (!fh_vals_are_equal(&def->consts[j], &func_def->consts[j])) {
-                        same_consts = false;
-                        break;
-                    }
-                }
-                if (same_consts)
-                    return i;
-            }
-        }
-    }
-    return -1;
-}
-
 static int compile_inner_func_to_reg_special(struct fh_compiler *c, struct fh_src_loc loc, struct fh_p_expr_func *expr,
                                              int dest_reg, const char *name) {
     struct func_info *fi = get_cur_func_info(c, loc);
@@ -1880,24 +1815,12 @@ static int compile_inner_func_to_reg_special(struct fh_compiler *c, struct fh_sr
     if (!func_def || compile_func(c, loc, expr, func_def, fi) < 0)
         return -1;
 
-    // Look for an already cached inner function
-    int k = get_func_inner_func_reg(fi, func_def);
-    if (k >= 0) {
-        k = rk_from_const(c, loc, k);
-        if (k < 0)
-            return -1;
-        if (add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
-            return -1;
-        return dest_reg;
-    }
-
-    // Nothing found, create the inner function
-    k = rk_from_const(c, loc, add_const_func_def(c, loc, func_def));
-    if (k < 0)
+    // Every function expression gets its own func_def. Two of them are never
+    // the same function even when their code is: each has its own name and
+    // source locations, which errors and tracebacks report.
+    const int k = rk_from_const(c, loc, add_const_func_def(c, loc, func_def));
+    if (k < 0 || add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
         return -1;
-    if (add_instr(c, loc, MAKE_INSTR_AB(OPC_CLOSURE, dest_reg, k)) < 0)
-        return -1;
-
     return dest_reg;
 }
 
