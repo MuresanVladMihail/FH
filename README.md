@@ -39,13 +39,14 @@ fn main() {
 ## Made with FH
 
 [CLove](https://github.com/MuresanVladMihail/CLove), a 2D and 3D game framework
-in C, uses FH as its default scripting language. Its level editor is written in
-FH: about 9,300 lines in 31 files, with a hierarchy, an inspector, undo/redo,
-tile painting, navigation routes, Box2D bodies and JSON scenes. A game can
-switch it on over the level it is running.
+in C, uses FH as its default scripting language. Its level editor,
+[`opt/packages/editor`](https://github.com/MuresanVladMihail/CLove/tree/master/opt/packages/editor),
+is written in FH: about 9,300 lines in 31 files, with a hierarchy, an
+inspector, undo/redo, tile painting, navigation routes, Box2D bodies and JSON
+scenes. A game can switch it on over the level it is running.
 
 <p align="center">
-  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/packages/editor"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_editor.png" width="100%" alt="CLove's 2D level editor, written in FH"></a>
+  <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/editor"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_editor.png" width="100%" alt="CLove's 2D level editor, written in FH"></a>
 </p>
 <p align="center">
   <a href="https://github.com/MuresanVladMihail/CLove/tree/master/opt/examples/fh/particles"><img src="https://raw.githubusercontent.com/MuresanVladMihail/CLove/master/opt/data/example_particles.png" width="49%" alt="A particle system, driven from FH"></a>
@@ -94,7 +95,8 @@ $ ./fh tests/mandelbrot.fh
 Arguments after the file name go to the script: `main(args)` gets them in an
 array that starts with the file name. `-d` dumps the bytecode, `-o` prints the
 docstrings of the script's functions, `-v` prints the version, and `-h` lists
-the options. Two of them, `-e STRING` and `-p PATH`, do not work on `main`.
+the options. Two of them, `-e STRING` and `-p PATH`, do not work in the
+current source or in 1.0.rc6.
 A host program runs a `.fhpack` with `fh_run_pack()`.
 
 ### Test
@@ -282,6 +284,15 @@ captures are private state, each call makes an independent instance, and the
 methods need no `self`. Section 1.12 of [`docs/doc.mkd`](docs/doc.mkd) covers
 the pattern and how to give each object its own file.
 
+In the current source, two bugs break this pattern, with wrong values and no
+error. Closures made in one function with the same code but different captured
+variables, such as `fn() { return x; }` and `fn() { return y; }`, are compiled
+into one, so both read `x`. A closure made in a `for` loop body does not keep
+the variables declared in that body: it reads the next round's values, and
+after the loop, whatever has taken their place. The pull request
+[FH #29](https://github.com/MuresanVladMihail/FH/pull/29), not merged yet,
+fixes both.
+
 ### Mandelbrot Set
 
 ```
@@ -399,9 +410,14 @@ Copyright (c) 2002-2016 Lee Salzman, 2017-2022 Vladyslav Hrytsenko and Dominik
 Madarász), [microtar](https://github.com/rxi/microtar) (`src/tar/`, MIT),
 [cJSON](https://github.com/DaveGamble/cJSON) (`src/cJSON.c`, MIT), rxi's map
 and vec (`src/map/`, `src/vec/`, MIT) and Solar Designer's bcrypt
-(`src/crypto/`, public domain), each with its notice in its directory or file.
-The Mersenne Twister in `src/crypto/` is taken from NumPy. A program that ships
-FH with networking has to include ENet's notice, `src/enet/LICENSE`.
+(`src/crypto/bcrypt.c`, public domain). ENet, microtar and cJSON have their
+notice in their directory or file. `map.h`, `map.c` and `vec.h` carry rxi's
+copyright line and refer to a LICENSE file that is not included. The Mersenne
+Twister in `src/crypto/` is taken from NumPy, and `src/crypto/md5.c` says it
+is derived from the RSA Data Security, Inc. MD5 Message-Digest Algorithm;
+neither names a licence. A program that ships FH has to include the notices of
+its MIT parts (cJSON, microtar, map and vec), and with networking also ENet's,
+`src/enet/LICENSE`.
 
 ## Contributors
 
