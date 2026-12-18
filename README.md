@@ -228,7 +228,9 @@ FH provides detailed error messages with full stacktraces:
 - **Error location**: File, line, and column number where the error occurred:
   the operator itself for an operator's error, such as a division by zero,
   and the function's name for an error raised in a call.
-- **Call stack**: Complete traceback showing the call chain from entry point to error
+- **Call stack**: Complete traceback showing the call chain from entry point
+  to error. One too long to print whole, from deep recursion say, keeps the
+  frames nearest the error and says how many came before them.
 - **Function names**: Each frame shows which function was executing
 - **Call sites**: Line numbers show where each function was called from,
   including through a C function that calls back into the script, such as
