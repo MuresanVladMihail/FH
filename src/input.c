@@ -15,7 +15,6 @@ struct string_input_data {
 struct fh_input {
     void *user_data;
     struct fh_input_funcs *funcs;
-    int first_line;
 };
 
 struct fh_input *fh_new_input(const char *filename, void *user_data,
@@ -26,7 +25,6 @@ struct fh_input *fh_new_input(const char *filename, void *user_data,
         return NULL;
     in->user_data = user_data;
     in->funcs = funcs;
-    in->first_line = 1;
     memcpy((char *)in + sizeof(struct fh_input), filename, filename_len + 1);
     return in;
 }
@@ -38,10 +36,6 @@ const char *fh_get_input_filename(struct fh_input *in) {
 void *fh_get_input_user_data(struct fh_input *in) {
     return in->user_data;
 }
-
-void fh_set_input_first_line(struct fh_input *in, int line) { in->first_line = line; }
-
-int fh_get_input_first_line(struct fh_input *in) { return in->first_line; }
 
 static int is_abs_path(const char *p) {
     if (!p || !p[0]) return 0;

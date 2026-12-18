@@ -45,7 +45,7 @@ struct fh_tokenizer *fh_new_tokenizer(struct fh_program *prog,
     t->ast = ast;
     t->tmp = tmp_buf;
     t->file_id = file_id;
-    t->cur_loc = fh_make_src_loc(file_id, (uint16_t)fh_get_input_first_line(in), 0);
+    t->cur_loc = fh_make_src_loc(file_id, 1, 0);
 
     t->buf_pos = 0;
     t->buf_len = 0;

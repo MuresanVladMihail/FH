@@ -103,6 +103,30 @@ run "$fh" -e 'let a = 1; let b = 0;
 print(a % b);'
 expect_error "-e with an operator error on line 2" "(string):2:9: error: division by zero"
 
+# The string is the body of main(), and nothing else. Wrapped in
+# "fn main() {...}" as text, a '}' in it ended main(): `}` was reported at
+# (string):2:1, a line the string does not have, and `} fn f() {` declared
+# another function and ran without an error. Code that ends too early is
+# reported at its end, not on a line after it.
+run "$fh" -e '}'
+expect_error "-e with a '}' that would end main()" "(string):1:1: unexpected '}'"
+
+run "$fh" -e '} fn f() { print("f\n"); '
+expect_error "-e that would declare another function" "(string):1:1: unexpected '}'"
+
+run "$fh" -e 'print(1'
+expect_error "-e that ends inside a call" "(string):1:7: missing ',)'"
+
+run "$fh" -e 'print(1);
+print(2'
+expect_error "-e that ends inside a call on line 2" "(string):2:7: missing ',)'"
+
+run "$fh" -e 'if (true) {'
+expect_error "-e that ends inside a block" "(string):1:11: unexpected '<end-of-file>'"
+
+run "$fh" -e ''
+expect "-e with no code" 0 ""
+
 run "$fh" -e
 expect_error "-e without its argument" "option '-e' requires an argument"
 

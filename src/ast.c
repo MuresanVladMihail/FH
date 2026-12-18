@@ -57,6 +57,8 @@ const char *fh_get_ast_file_name(struct fh_ast *ast, fh_symbol_id file_id) {
 struct fh_p_named_func *fh_new_named_func(struct fh_ast *ast, struct fh_src_loc loc) {
     UNUSED(ast);
     struct fh_p_named_func *func = malloc(sizeof(struct fh_p_named_func));
+    if (!func)
+        return NULL;
     func->next = NULL;
     func->loc = loc;
     return func;
@@ -65,6 +67,8 @@ struct fh_p_named_func *fh_new_named_func(struct fh_ast *ast, struct fh_src_loc 
 struct fh_p_global_var *fh_new_global_var(struct fh_ast *ast, struct fh_src_loc loc) {
     UNUSED(ast);
     struct fh_p_global_var *var = malloc(sizeof(struct fh_p_global_var));
+    if (!var)
+        return NULL;
     var->next = NULL;
     var->loc = loc;
     var->init_val = NULL;

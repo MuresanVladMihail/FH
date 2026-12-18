@@ -141,13 +141,6 @@ void *fh_get_input_user_data(struct fh_input *in);
 
 const char *fh_get_input_filename(struct fh_input *in);
 
-/* The number errors give the input's first line: 1 unless set otherwise.
- * fh_run_string() puts the function header it adds on a line 0 of its own, so
- * that the code it was given starts at line 1, column 1. */
-void fh_set_input_first_line(struct fh_input *in, int line);
-
-int fh_get_input_first_line(struct fh_input *in);
-
 struct fh_input *fh_open_input(struct fh_input *in, const char *filename);
 
 int fh_close_input(struct fh_input *in);

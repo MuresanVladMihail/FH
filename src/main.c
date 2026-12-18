@@ -24,28 +24,18 @@ static int script_exit_status(const struct fh_value *ret) {
     return (int)(status & EXIT_STATUS_MASK);
 }
 
-/* fh_run_string() compiles the string as the body of main(). The header has a
- * line of its own, numbered 0, so the code starts at line 1, column 1, and an
- * error in it is reported where it is in the string. The footer's ';' ends a
- * last statement written without one, and the newline before it ends a
- * comment on the code's last line. */
-#define RUN_STRING_HEADER "fn main(){\n"
-#define RUN_STRING_FOOTER "\n;}"
+/* fh_run_string() compiles the string as the body of a function called main,
+ * which the parser makes (fh_parse_function_body()): an error is reported
+ * where it is in the string, and the string can only be a body. The last
+ * statement needs no ';'. */
+#define RUN_STRING_FUNCTION "main"
 
 int fh_run_string(struct fh_program *prog, bool dump_bytecode, const char *string, const char *main_function_name) {
-    const size_t size = strlen(RUN_STRING_HEADER) + strlen(string) + strlen(RUN_STRING_FOOTER) + 1;
-    char *code = malloc(size);
-    if (!code)
-        return fh_set_error(prog, "out of memory for string");
-    snprintf(code, size, "%s%s%s", RUN_STRING_HEADER, string, RUN_STRING_FOOTER);
-
-    struct fh_input *in = fh_open_input_string(code);
-    free(code);
+    struct fh_input *in = fh_open_input_string(string);
     if (!in)
         return fh_set_error(prog, "out of memory for string input");
-    fh_set_input_first_line(in, 0);
 
-    if (fh_compile_input(prog, in) < 0)
+    if (fh_compile_function_body(prog, in, RUN_STRING_FUNCTION) < 0)
         return -1;
 
     if (dump_bytecode)

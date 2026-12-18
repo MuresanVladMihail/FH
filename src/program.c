@@ -443,14 +443,18 @@ int fh_set_global_var(struct fh_program *prog, const char *name, struct fh_value
     return 0;
 }
 
-int fh_compile_input(struct fh_program *prog, struct fh_input *in) {
+/* Parses in, the whole of it as a file or, if body_of is not NULL, as the
+ * body of a function of that name, and compiles it into prog. */
+static int parse_and_compile(struct fh_program *prog, struct fh_input *in, const char *body_of) {
     struct fh_ast *ast = fh_new_ast(&prog->src_file_names);
     if (!ast) {
         fh_close_input(in);
         fh_set_error(prog, "out of memory for AST");
         return -1;
     }
-    if (fh_parse(&prog->parser, ast, in) < 0) {
+    const int parsed = body_of ? fh_parse_function_body(&prog->parser, ast, in, body_of)
+                               : fh_parse(&prog->parser, ast, in);
+    if (parsed < 0) {
         // fh_parse() has already taken ownership of `in` via the parser's
         // tokenizer chain (see new_input() in parser.c), which will close
         // it when the parser is reset/destroyed. Closing it again here
@@ -461,12 +465,18 @@ int fh_compile_input(struct fh_program *prog, struct fh_input *in) {
 
     // fh_dump_ast(ast);
 
-    if (fh_compile(&prog->compiler, ast) < 0) {
-        fh_free_ast(ast);
-        return -1;
-    }
-
+    const int compiled = fh_compile(&prog->compiler, ast);
     fh_free_ast(ast);
+    return compiled;
+}
+
+int fh_compile_input(struct fh_program *prog, struct fh_input *in) {
+    return fh_compile_function_body(prog, in, NULL);
+}
+
+int fh_compile_function_body(struct fh_program *prog, struct fh_input *in, const char *name) {
+    if (parse_and_compile(prog, in, name) < 0)
+        return -1;
 
     /* Run the chunk's global initializers now, so every global holds its
      * value before anything in the chunk can be called.

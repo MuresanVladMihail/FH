@@ -86,4 +86,8 @@ struct fh_program {
 
 void *fh_load_dynamic_library(const char *path, struct fh_program *prog);
 
+/* fh_compile_input(), but all of in is the body of a function called name,
+ * with no parameters; with a NULL name, it is fh_compile_input(). */
+int fh_compile_function_body(struct fh_program *prog, struct fh_input *in, const char *name);
+
 #endif /* PROGRAM_H_FILE */
