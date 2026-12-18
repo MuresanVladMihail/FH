@@ -71,6 +71,12 @@ bad_file() {
     check "$2" 1 "bad.fh:$1"
 }
 
+# good OUTPUT CODE: fh -e CODE runs, and prints OUTPUT.
+good() {
+    run "$2"
+    check "$2" 0 "$1"
+}
+
 # --- let ---
 
 # The let statement was left behind, 312 bytes, when its name was missing:
@@ -97,6 +103,45 @@ bad "1:22: expected ';'" 'while (true) { break 1; }'
 # Reported as "unexpected 'elif'": the elif's own error was set, then lost.
 bad "1:1: 'elif' without a previous 'if'" 'elif (true) {}'
 bad "1:16: 'elif' without a previous 'if'" 'if (true) {} ; elif (true) {}'
+
+# --- fn: parameters, docstring and body ---
+
+# Each of these used to leave the default values parsed so far behind, and
+# the function too once it was made.
+bad "1:20: non-default parameter follows default parameter" 'let f = fn(a = 1, b) {};'
+bad "1:19: expected name" 'let f = fn(a = 1, 2) {};'
+bad "1:23: unexpected ')'" 'let f = fn(a = 1, b = ) {};'
+bad "1:19: invalid character: '@'" 'let f = fn(a = 1, @'
+bad "1:19: invalid character: '@'" 'let f = fn(a = 1) @'
+bad "1:20: Expected string after ':'" 'let f = fn(a = 1): 5 {};'
+bad "1:20: invalid character: '@'" 'let f = fn(a = 1): @'
+bad "1:26: invalid character: '@'" 'let f = fn(a = 1): "doc" @'
+bad "1:25: expected variable name" 'let f = fn(a = 1) { let = 2; };'
+bad "1:27: expected variable name" 'let f = fn(): "doc" { let = 2; };'
+bad "1:21: expected ';' or '{'" 'let f = fn(): "doc" (a) {};'
+bad "1:18: expected '(' or operator" 'let f = fn(a = 1 b) {};'
+bad "1:17: expected ')' or ','" 'let f = fn(a, a b) {};'
+bad "1:12: invalid character: '@'" 'let f = fn(@'
+
+# 65 parameters, each with a default, one per line: the 65th is on line 66.
+params=""
+i=0
+while [ "$i" -le 64 ]; do
+    params="$params
+p$i = $i,"
+    i=$((i + 1))
+done
+bad "66:1: too many parameters" "let f = fn($params) {};"
+
+# Without its parentheses, a function must have a docstring. Anything else in
+# their place was dropped: the first ran, its body the inner block.
+bad "1:12: expected '('" 'let f = fn {{ print("ran\n"); }; f();'
+bad "1:12: expected '('" 'let f = fn { print(1); };'
+bad "1:4: expected '('" 'fn f() {}'
+
+# The docstring of a function in an expression used to be left behind.
+good "7" 'let f = fn(): "seven" { return 7; }; print(f());'
+good "8" 'let f = fn: "no parentheses" { return 8; }; print(f());'
 
 if [ "$failed" -ne 0 ]; then
     echo "$failed check(s) failed"

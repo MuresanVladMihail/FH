@@ -11,6 +11,8 @@
 #include "ast.h"
 #include "parser_stacks.h"
 
+/* The most parameters a function may have. */
+#define FH_MAX_FUNC_PARAMS 64
 
 static struct fh_p_stmt_block *parse_block(struct fh_parser *p, struct fh_token *tok,
                                            struct fh_p_stmt_block *block);
@@ -1425,138 +1427,150 @@ static struct fh_p_stmt_block *parse_block(struct fh_parser *p, struct fh_token 
     return parse_block_after_first_token(p, tok, block, /*allow_semicolon=*/true);
 }
 
-static struct fh_p_expr *parse_func(struct fh_parser *p) {
-    struct fh_token tok;
+/* A function definition's parameters, while they are parsed: n names, and
+ * the default value of each, or NULL. */
+struct func_params {
+    fh_symbol_id names[FH_MAX_FUNC_PARAMS];
+    struct fh_p_expr *defaults[FH_MAX_FUNC_PARAMS];
+    int n;
+};
 
-    // by default, we force all functions to have "()"
-    bool opt_paranthesis = false;
+static void free_func_params(struct func_params *params) {
+    for (int i = 0; i < params->n; i++)
+        fh_free_expr(params->defaults[i]);
+    params->n = 0;
+}
 
-    if (get_token(p, &tok) < 0)
-        return NULL;
-    if (!tok_is_punct(&tok, '(')) {
-        opt_paranthesis = true;
-        unget_token(p, &tok);
+/* One parameter, name [= default], from tok, its name; leaves the token after
+ * it in tok. Once a parameter has a default, all after it must have one. */
+static int parse_param(struct fh_parser *p, struct fh_token *tok, struct func_params *params) {
+    if (!tok_is_symbol(tok)) {
+        fh_parse_error_expected(p, tok->loc, "name");
+        return -1;
     }
-    if (get_token(p, &tok) < 0 && !opt_paranthesis)
-        return NULL;
-    fh_symbol_id params[64];
-    struct fh_p_expr *defaults[64];
-    int n_params = 0;
-    bool has_defaults = false;
-
-    // Initialize defaults array
-    for (int i = 0; i < 64; i++) {
-        defaults[i] = NULL;
+    if (params->n >= FH_MAX_FUNC_PARAMS) {
+        fh_parse_error(p, tok->loc, "too many parameters");
+        return -1;
     }
+    const int i = params->n++;
+    params->names[i] = tok->data.symbol_id;
+    params->defaults[i] = NULL;
 
-    // Until `func` exists, an error frees the default values parsed so far
-    // (err_defaults); after, freeing `func` frees them with it (err_func).
-    struct fh_p_expr *func = NULL;
+    if (get_token(p, tok) < 0)
+        return -1;
+    if (tok_is_op(tok, "=")) {
+        params->defaults[i] = parse_expr(p, false, ",)");
+        if (!params->defaults[i] || get_token(p, tok) < 0)
+            return -1;
+    } else if (i > 0 && params->defaults[i - 1]) {
+        fh_parse_error(p, tok->loc, "non-default parameter follows default parameter");
+        return -1;
+    }
+    return 0;
+}
 
-    if (!tok_is_punct(&tok, ')') && !opt_paranthesis) {
-        while (1) {
-            if (!tok_is_symbol(&tok)) {
-                fh_parse_error_expected(p, tok.loc, "name");
-                goto err_defaults;
-            }
-            if (n_params >= ARRAY_SIZE(params)) {
-                fh_parse_error(p, tok.loc, "too many parameters");
-                goto err_defaults;
-            }
-            params[n_params] = tok.data.symbol_id;
-
-            if (get_token(p, &tok) < 0)
-                goto err_defaults;
-
-            // Check for default value
-            if (tok_is_op(&tok, "=")) {
-                has_defaults = true;
-                // Parse default value expression
-                struct fh_p_expr *default_val = parse_expr(p, false, ",)");
-                if (!default_val)
-                    goto err_defaults;
-                defaults[n_params] = default_val;
-
-                if (get_token(p, &tok) < 0)
-                    goto err_defaults;
-            } else if (has_defaults) {
-                // Once we have a default parameter, all following must have defaults
-                fh_parse_error(p, tok.loc, "non-default parameter follows default parameter");
-                goto err_defaults;
-            }
-
-            n_params++;
-
-            if (tok_is_punct(&tok, ')'))
-                break;
-            if (!tok_is_punct(&tok, ',')) {
-                fh_parse_error_expected(p, tok.loc, "')' or ','");
-                goto err_defaults;
-            }
-            if (get_token(p, &tok) < 0)
-                goto err_defaults;
+/* The parameters after the '(', up to the ')', which is left in tok. On an
+ * error it frees the default values parsed so far. */
+static int parse_params(struct fh_parser *p, struct fh_token *tok, struct func_params *params) {
+    params->n = 0;
+    if (get_token(p, tok) < 0)
+        return -1;
+    if (tok_is_punct(tok, ')'))
+        return 0;
+    while (true) {
+        if (parse_param(p, tok, params) < 0)
+            break;
+        if (tok_is_punct(tok, ')'))
+            return 0;
+        if (!tok_is_punct(tok, ',')) {
+            fh_parse_error_expected(p, tok->loc, "')' or ','");
+            break;
         }
+        if (get_token(p, tok) < 0)
+            break;
     }
+    free_func_params(params);
+    return -1;
+}
 
-    // Allocate space for params and default_values array
-    size_t extra_size = n_params * sizeof(fh_symbol_id) + n_params * sizeof(struct fh_p_expr *);
-    func = new_expr(p, tok.loc, EXPR_FUNC, extra_size);
-    if (!func)
-        goto err_defaults;
-    func->data.func.n_params = n_params;
+/* A function with params, which it takes over, no docstring and an empty
+ * body: fh_free_expr() can free it whatever is parsed into it after. */
+static struct fh_p_expr *new_func(struct fh_parser *p, struct fh_src_loc loc,
+                                  struct func_params *params) {
+    const size_t n = (size_t)params->n;
+    const size_t extra_size = n * sizeof(fh_symbol_id) + n * sizeof(struct fh_p_expr *);
+    struct fh_p_expr *func = new_expr(p, loc, EXPR_FUNC, extra_size);
+    if (!func) {
+        free_func_params(params);
+        return NULL;
+    }
+    func->data.func.n_params = params->n;
     // Place pointers first. An odd count of 32-bit symbols would otherwise
     // leave the pointer array misaligned on 64-bit hosts.
     func->data.func.default_values = (struct fh_p_expr **)(func + 1);
-    func->data.func.params = (fh_symbol_id *)(func->data.func.default_values + n_params);
-    memcpy(func->data.func.params, params, n_params * sizeof(*params));
-    memcpy(func->data.func.default_values, defaults, n_params * sizeof(*defaults));
+    func->data.func.params = (fh_symbol_id *)(func->data.func.default_values + n);
+    memcpy(func->data.func.params, params->names, n * sizeof(*params->names));
+    memcpy(func->data.func.default_values, params->defaults, n * sizeof(*params->defaults));
+    func->data.func.doc_string = NULL;
     vec_init(&func->data.func.body.stmt_vector);
+    return func;
+}
 
-    if (!opt_paranthesis && get_token(p, &tok) < 0)
-        goto err_func;
-
-    /*
-     * Here we're looking for a docstring
-     * then we advance to parse the block '{}'.
-     */
-    if (tok_is_punct(&tok, ':')) {
-        if (get_token(p, &tok) < 0)
-            goto err_func;
-        if (tok.type != TOK_STRING) {
-            fh_parse_error(p, tok.loc, "Expected string after ':'");
-            goto err_func;
-        }
-
-        const char *doc = fh_get_ast_string(p->ast, tok.data.str);
-        size_t len = strlen(doc) + 1;
-        func->data.func.doc_string = malloc(len);
-        if (!func->data.func.doc_string) {
-            fh_parse_error_oom(p, tok.loc);
-            goto err_func;
-        }
-        strcpy(func->data.func.doc_string, doc);
-    } else {
-        func->data.func.doc_string = NULL;
-        if (!opt_paranthesis) {
-            unget_token(p, &tok);
-        }
+/* The docstring after a function's ':', into func. */
+static int parse_doc_string(struct fh_parser *p, struct fh_p_expr *func) {
+    struct fh_token tok;
+    if (get_token(p, &tok) < 0)
+        return -1;
+    if (!tok_is_string(&tok)) {
+        fh_parse_error(p, tok.loc, "Expected string after ':'");
+        return -1;
     }
+    const char *doc = fh_get_ast_string(p->ast, tok.data.str);
+    const size_t size = strlen(doc) + 1;
+    func->data.func.doc_string = malloc(size);
+    if (!func->data.func.doc_string) {
+        fh_parse_error_oom(p, tok.loc);
+        return -1;
+    }
+    memcpy(func->data.func.doc_string, doc, size);
+    return 0;
+}
+
+/*
+ * A function after its 'fn' (and name): (params) [: "docstring"] {body}. The
+ * parentheses may be left out before a docstring: fn: "doc" {...}. Anything
+ * else in their place is an error. It used to be dropped, so `fn {{...}`
+ * parsed, as a function whose body was the inner block.
+ */
+static struct fh_p_expr *parse_func(struct fh_parser *p) {
+    struct fh_token tok;
+    struct func_params params;
+    params.n = 0;
 
     if (get_token(p, &tok) < 0)
-        goto err_func;
+        return NULL;
+    const bool has_parens = tok_is_punct(&tok, '(');
+    if (has_parens && parse_params(p, &tok, &params) < 0)
+        return NULL;
+    struct fh_p_expr *func = new_func(p, tok.loc, &params);
+    if (!func)
+        return NULL;
 
-    // on failure the block frees its statements and is left empty
+    if (has_parens && get_token(p, &tok) < 0)
+        goto err;
+    if (tok_is_punct(&tok, ':')) {
+        if (parse_doc_string(p, func) < 0 || get_token(p, &tok) < 0)
+            goto err;
+    } else if (!has_parens) {
+        fh_parse_error_expected(p, tok.loc, "'('");
+        goto err;
+    }
     if (!parse_block_after_first_token(p, &tok, &func->data.func.body, /*allow_semicolon=*/true))
-        goto err_func;
+        goto err;
     return func;
 
-err_defaults:
-    for (int i = 0; i < ARRAY_SIZE(defaults); i++)
-        fh_free_expr(defaults[i]);
-    return NULL;
-
-err_func:
-    fh_free_expr(func); // its default values and docstring too
+err:
+    fh_free_expr(func);
     return NULL;
 }
 
