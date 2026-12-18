@@ -81,8 +81,10 @@ expect "-e with a block" 0 "012"
 run "$fh" -e 'print("before the comment\n"); # print("not this\n");'
 expect "-e ending in a comment" 0 "before the comment"
 
-run "$fh" -e "print(\"it's \\\"quoted\\\"\n\");"
-expect "-e with both kinds of quote" 0 "it's \"quoted\""
+# Both kinds of quote, and no backslash before a '"': Windows has its own
+# rules for those on a command line.
+run "$fh" -e "print('say \"hi\"\n'); print(\"it's\n\");"
+expect "-e with both kinds of quote" 0 "$(printf 'say "hi"\nit'"'"'s')"
 
 # An error is reported where it is in the string, not in the function fh
 # wraps it in: line 1, column 9 is the ';'.
