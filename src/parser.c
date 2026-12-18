@@ -376,6 +376,7 @@ static bool expr_is_lvalue(struct fh_p_expr *e) {
 static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char *stop_chars) {
     struct fh_p_expr *opns = NULL;
     struct opr_info *oprs = NULL;
+    char *interp_copy = NULL; // see the string case below
     bool expect_opn = true;
 
     while (1) {
@@ -781,9 +782,22 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 continue;
             }
 
-            // String interpolation - parse and build concatenation tree
+            // String interpolation - parse and build concatenation tree.
+            //
+            // str_content points into p->ast->string_pool, and every
+            // fh_buf_add_string() below adds to that same pool: when it grows,
+            // realloc() moves it and str_content/current/dollar would point
+            // into freed memory. Walk a private copy instead.
+            const size_t str_size = strlen(str_content) + 1;
+            interp_copy = malloc(str_size); // no strdup(): not in C99
+            if (interp_copy)
+                memcpy(interp_copy, str_content, str_size);
+            if (!interp_copy) {
+                fh_parse_error_oom(p, tok.loc);
+                goto err;
+            }
             struct fh_p_expr *result = NULL;
-            const char *current = str_content;
+            const char *current = interp_copy;
 
             while (current && *current) {
                 const char *dollar = strstr(current, "${");
@@ -945,6 +959,8 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
                 result = str;
             }
 
+            free(interp_copy);
+            interp_copy = NULL;
             push_opn(&opns, result);
             expect_opn = false;
             continue;
@@ -1003,6 +1019,7 @@ static struct fh_p_expr *parse_expr(struct fh_parser *p, bool consume_stop, char
     }
 
 err:
+    free(interp_copy);
     fh_free_expr_list(opns);
     opr_stack_free(oprs);
     return NULL;
