@@ -131,13 +131,23 @@ static bool hint_is_known(const uint8_t h) {
     return h == H_INT || h == H_FLOAT;
 }
 
-static int require_int_operands_if_known(
-    struct fh_compiler *c, struct fh_src_loc loc,
-    const char *op_name,
-    uint8_t hl, uint8_t hr
-) {
-    // If either side is *known* float => error now.
-    if (hl == H_FLOAT || hr == H_FLOAT) {
+/* True when rk is a constant float: a literal, so certainly not an integer.
+ * A register's hint is not proof of its type (it comes from the last
+ * assignment in the source text, not from every path that reaches here), so
+ * a compile-time type error may only rest on a constant. */
+static bool rk_is_float_const(struct func_info *fi, const int rk) {
+    if (!RK_IS_CONST(rk))
+        return false;
+    const struct fh_value *v = value_stack_item(&fi->consts, RK_CONST_INDEX(rk));
+    return v && v->type == FH_VAL_FLOAT;
+}
+
+static int require_int_operands_if_known(struct fh_compiler *c, struct fh_src_loc loc,
+                                         const char *op_name, struct func_info *fi,
+                                         const int left_rk, const int right_rk) {
+    // A float constant on either side is an error now; anything else is
+    // checked by the VM when it runs.
+    if (rk_is_float_const(fi, left_rk) || rk_is_float_const(fi, right_rk)) {
         return fh_compiler_error(c, loc, "'%s' expects integers", op_name);
     }
     return 0;
@@ -1305,31 +1315,36 @@ static int compile_bin_op_to_reg(struct fh_compiler *c, struct fh_src_loc loc, s
             break;
 
         case '|':
-            if (require_int_operands_if_known(c, loc, "bitwise or", hl, hr) < 0) return -1;
+            if (require_int_operands_if_known(c, loc, "bitwise or", fi, left_rk, right_rk) < 0)
+                return -1;
             opc = OPC_BOR;
             set_reg_hint(fi, dest_reg, H_INT);
             break;
 
         case '&':
-            if (require_int_operands_if_known(c, loc, "bitwise and", hl, hr) < 0) return -1;
+            if (require_int_operands_if_known(c, loc, "bitwise and", fi, left_rk, right_rk) < 0)
+                return -1;
             opc = OPC_BAND;
             set_reg_hint(fi, dest_reg, H_INT);
             break;
 
         case '^':
-            if (require_int_operands_if_known(c, loc, "bitwise xor", hl, hr) < 0) return -1;
+            if (require_int_operands_if_known(c, loc, "bitwise xor", fi, left_rk, right_rk) < 0)
+                return -1;
             opc = OPC_BXOR;
             set_reg_hint(fi, dest_reg, H_INT);
             break;
 
         case AST_OP_RSH:
-            if (require_int_operands_if_known(c, loc, "right shift", hl, hr) < 0) return -1;
+            if (require_int_operands_if_known(c, loc, "right shift", fi, left_rk, right_rk) < 0)
+                return -1;
             opc = OPC_RSHIFT;
             set_reg_hint(fi, dest_reg, H_INT);
             break;
 
         case AST_OP_LSH:
-            if (require_int_operands_if_known(c, loc, "left shift", hl, hr) < 0) return -1;
+            if (require_int_operands_if_known(c, loc, "left shift", fi, left_rk, right_rk) < 0)
+                return -1;
             opc = OPC_LSHIFT;
             set_reg_hint(fi, dest_reg, H_INT);
             break;
@@ -1495,7 +1510,7 @@ static int compile_un_op_to_reg(struct fh_compiler *c, struct fh_src_loc loc, st
     enum fh_bc_opcode opc;
     switch (expr->op) {
         case '~': {
-            if (ha == H_FLOAT)
+            if (rk_is_float_const(fi, arg_rk)) // a hint is not proof; the VM checks the rest
                 return fh_compiler_error(c, loc, "bitwise not expects integer");
 
             opc = OPC_BNOT;

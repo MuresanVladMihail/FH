@@ -1,0 +1,144 @@
+# The compiler's number type hint for a variable comes from its last
+# assignment in the source text, not from every path that reaches a use, so
+# it can be wrong at run time. A wrong hint may only cost speed, never change
+# a result or raise an error:
+#  - typed comparisons (< <= > >= == != on ints or floats) failed with
+#    "using '<' with non-float values" (it crashed Stuck in the Box), and
+#    a typed == silently said 3 != 3.0;
+#  - bitwise operators refused to compile a variable whose last assignment
+#    was a float, though the path that runs gives it an integer.
+# Typed instructions now fall back to the generic ones when the types are
+# not the expected ones; only a float constant is a compile-time error.
+
+fn check(got, want, what) {
+    if (got != want) {
+        print("FAIL " + what + ": got " + got + ", want " + want + "\n");
+        assert(false);
+    }
+}
+
+# The reported case: `best` is an integer on the path that runs, but its
+# last assignment in the text is a float.
+fn best_of(n) {
+    let best = 1000000.0;
+    if (n > 0) { best = n; }
+    if (n > 5) { best = n * 1.5; }
+    if (best < 1000000.0) { return best; }
+    return 0;
+}
+
+# float hint, integer at run time
+fn float_hint(n) {
+    let x = 0.5;
+    if (n > 0) { x = n; }
+    if (n > 100) { x = 1.5; }
+    return x;
+}
+
+# integer hint, float at run time
+fn int_hint(n, f) {
+    let x = 1;
+    if (n > 0) { x = f; }
+    if (n > 100) { x = 7; }
+    return x;
+}
+
+fn comparisons_float_hint() {
+    check(best_of(3), 3, "reported case");
+    check(best_of(8), 12.0, "reported case, float path");
+    check(best_of(0), 0, "reported case, no assignment");
+
+    let r = [];
+    let x = 0.5;
+    if (len(r) == 0) { x = 3; }      # integer on the path that runs
+    if (len(r) > 9) { x = 2.5; }     # float in the text
+    check(x < 4.0, true, "< float hint, int value");
+    check(x <= 3.0, true, "<= float hint, int value");
+    check(x > 2.5, true, "> float hint, int value");
+    check(x >= 3.0, true, ">= float hint, int value");
+    check(x == 3.0, true, "== float hint, int value");
+    check(x != 3.0, false, "!= float hint, int value");
+    check(x < 2.0, false, "< float hint, int value, false");
+}
+
+fn comparisons_int_hint() {
+    let r = [];
+    let x = 1;
+    if (len(r) == 0) { x = 3.0; }    # float on the path that runs
+    if (len(r) > 9) { x = 7; }       # integer in the text
+    check(x < 4, true, "< int hint, float value");
+    check(x <= 3, true, "<= int hint, float value");
+    check(x > 2, true, "> int hint, float value");
+    check(x >= 3, true, ">= int hint, float value");
+    check(x == 3, true, "== int hint, float value (3 == 3.0)");
+    check(x != 3, false, "!= int hint, float value");
+    check(x > 3, false, "> int hint, float value, false");
+
+    # if/elif chain on a wrongly hinted value
+    let label = "";
+    if (x < 2) { label = "small"; } elif (x < 5) { label = "mid"; } else { label = "big"; }
+    check(label, "mid", "elif on a wrongly hinted value");
+}
+
+fn arithmetic() {
+    let a = float_hint(4);    # 4 (int) from a float-hinted path
+    check(a + 1.5, 5.5, "+");
+    check(a - 0.5, 3.5, "-");
+    check(a * 2.0, 8.0, "*");
+    check(a / 2.0, 2.0, "/");
+    check(a % 3, 1, "%");
+    let b = int_hint(1, 2.5);  # 2.5 (float) from an int-hinted path
+    check(b + 1, 3.5, "+ int hint");
+    check(b * 2, 5.0, "* int hint");
+    check(b - 1, 1.5, "- int hint");
+}
+
+fn bitwise() {
+    let r = [];
+    let x = 3;
+    if (len(r) > 0) { x = 2.5; }
+    if (len(r) > 9) { x = 1.5; }      # float in the text, 3 at run time
+    check(x & 1, 1, "& on an integer value with a float hint");
+    check(x | 4, 7, "|");
+    check(x ^ 1, 2, "^");
+    check(x << 2, 12, "<<");
+    check(x >> 1, 1, ">>");
+    check(~x, -4, "~");
+
+    # a float at run time is still refused, at run time
+    let y = 2.5;
+    check(pcall(fn() { return y & 1; }).ok, false, "& on a float value");
+    # a float constant is still refused when compiling
+    check(pcall(eval, "fn g() { return 2.5 & 1; }", "g").ok, false, "& on a float constant");
+    check(pcall(eval, "fn g() { return ~1.5; }", "g").ok, false, "~ on a float constant");
+}
+
+fn loops() {
+    # the type changes in a later round; the comparison was compiled with the
+    # hint of the first assignment
+    let v = 0.5;
+    let rounds = 0;
+    while (v < 10.0) {
+        rounds++;
+        v = rounds * 3;        # integer from round 1 on
+    }
+    check(v, 12, "while condition on a value that became an integer");
+    check(rounds, 4, "while rounds");
+
+    let w = 1;
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+        if (w == 2) { n++; }   # == compiled for integers
+        w = 2.0;               # 2.0 from round 1 on
+    }
+    check(n, 3, "== int hint inside a loop, float value later");
+}
+
+fn main() {
+    comparisons_float_hint();
+    comparisons_int_hint();
+    arithmetic();
+    bitwise();
+    loops();
+    print("ok\n");
+}
