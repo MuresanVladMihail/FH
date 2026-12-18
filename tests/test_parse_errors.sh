@@ -77,6 +77,31 @@ good() {
     check "$2" 0 "$1"
 }
 
+# good_deep OUTPUT CODE: as good, with a stack of 1 MB, the size of a Windows
+# main thread's, where the shell can set it. Nested as deep as the parser
+# takes, a program must compile in that, sanitizers or not. Inlined into
+# compile_expr(), the 40 KB matrix of the "did you mean" suggestions made 99
+# nested functions need 3.4 MB under ASan, and a chain of 197 '+' 7.3 MB.
+good_deep() {
+    out=$( (ulimit -s 1024 2>/dev/null; "$fh" -e "$2") 2>&1)
+    finish
+    check "$2" 0 "$1"
+}
+
+# repeat N TEXT: TEXT, N times over, in $r.
+repeat() {
+    r=""
+    piece=$2
+    n=$1
+    while [ "$n" -gt 0 ]; do
+        if [ $((n % 2)) = 1 ]; then
+            r="$r$piece"
+        fi
+        piece="$piece$piece"
+        n=$((n / 2))
+    done
+}
+
 # --- let ---
 
 # The let statement was left behind, 312 bytes, when its name was missing:
@@ -238,6 +263,81 @@ bad "1:11: unexpected 'let'" 'let x = 1 let y = 2;'
 bad "1:11: expected '(' or operator" 'let a = 1 fn() {};'
 bad "1:1: unexpected 'include'" 'include "x.fh";'
 
+# --- nesting ---
+
+# Each level of nesting is a level of recursion in the parser, the compiler
+# and fh_free_expr(), and a program nested deep enough overflowed the C stack,
+# under ASan in a few hundred: 200,000 '(' crashed the parser, 300 nested
+# functions and a chain of 2,000 '+' the compiler. Past FH_MAX_NESTING, 200
+# levels, it is an error now. A parenthesis, a block, a statement in another,
+# a function body and an operator in a chain are a level each. Windows takes
+# a command line of 32,767 characters at most: the code for fh -e is shorter.
+repeat 10000 '('
+open=$r
+repeat 10000 ')'
+bad "1:207: nesting too deep" "let x = ${open}1$r;"
+repeat 197 '('
+open=$r
+repeat 197 ')'
+good_deep "1" "let x = ${open}1$r; print(x);"
+repeat 5000 ' + 1'
+bad "1:807: nesting too deep" "let x = 1$r;"
+repeat 197 ' + 1'
+good_deep "198" "let x = 1$r; print(x);"
+repeat 10000 '!'
+bad "1:9809: nesting too deep" "let x = ${r}true;"
+repeat 5000 '[0]'
+bad "1:634: nesting too deep" "let a = [0]; append(a, a); let x = a$r;"
+repeat 10000 '()'
+bad "1:37: nesting too deep" "let f = fn() { return f; }; let x = f$r;"
+repeat 1000 '${a}'
+bad "1:20: nesting too deep" "let a = 1; let s = \"$r\";"
+repeat 1000 '{ '
+open=$r
+repeat 1000 ' }'
+bad "1:401: nesting too deep" "$open$r"
+repeat 197 '{ '
+open=$r
+repeat 197 ' }'
+good_deep "1" "$open print(1); $r"
+repeat 1000 'if (true) '
+bad "1:1994: nesting too deep" "${r}print(1);"
+repeat 98 'if (true) { '
+open=$r
+repeat 98 ' }'
+good_deep "1" "${open}print(1);$r"
+
+# Functions in functions. The compiler held pointers into the array of the
+# functions it was compiling, which moved when it grew past 512 of them:
+# tests/embed/test_run_pack.c compiles 520, which the parser no longer
+# makes. 99 is the most it does: each is a body and an expression.
+repeat 520 'fn() { return '
+open=$r
+repeat 520 '; }'
+bad "1:1402: nesting too deep" "let f = ${open}1$r;"
+repeat 100 'fn() { return '
+open=$r
+repeat 100 '; }'
+bad "1:1413: nesting too deep" "let x = 7; let f = ${open}x$r;"
+repeat 99 'fn() { return '
+open=$r
+repeat 99 '; }'
+close=$r
+repeat 99 '()'
+good_deep "7" "let x = 7; let f = ${open}x$close; print(f$r);"
+
+# In a file, and through eval(), whose caller goes on.
+repeat 10000 '('
+open=$r
+repeat 10000 ')'
+bad_file "1:208: nesting too deep" "let x = ${open}1$r;"
+run_file "fn main() {
+    let r = pcall(eval, \"fn f() { return ${open}1$r; }\", \"f\");
+    assert(!r.ok, \"eval() of a program nested too deep\");
+    print(\"still running\\n\");
+}"
+check "eval() of a program nested too deep" 0 "still running"
+
 # --- a file: functions, global variables and includes ---
 
 # The global used to be left behind when the tokenizer failed after 'let'.
@@ -273,6 +373,15 @@ bad_file "2:1: global variable 'x' already exists" 'let x = 1;
 let x = 2;
 fn b(): "doc" {}
 fn main() {}'
+
+# A file that included itself opened the next copy of itself until no file
+# descriptor was left: with as many as Docker allows, for more than 90
+# seconds. Files that include each other did the same.
+bad_file "1:9: include nested too deep" 'include "bad.fh"'
+printf 'include "pong.fh"\n' >"$tmp/ping.fh"
+printf 'include "ping.fh"\n' >"$tmp/pong.fh"
+run_file 'include "ping.fh"'
+check "files that include each other" 1 "ping.fh:1:9: include nested too deep"
 
 # An error in an included file is reported there.
 printf 'fn f(a = 1, b) {}\n' >"$tmp/inc.fh"

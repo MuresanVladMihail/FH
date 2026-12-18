@@ -269,8 +269,8 @@ static struct fh_p_named_func *nested_funcs(struct fh_ast *ast, struct fh_src_lo
 /* The compiler kept pointers into the array of the functions it was
  * compiling, the one in progress and each one's parent, and the array moved
  * when it grew, past 512 nested functions: ASan reported a use after free,
- * and a release build "INTERNAL COMPILER ERROR: lost block info". Built here,
- * not parsed: the compiler is what is tested. */
+ * and a release build "INTERNAL COMPILER ERROR: lost block info". The parser
+ * stops at 200 levels of nesting, so this builds the functions itself. */
 static void deeply_nested_funcs(void) {
     struct fh_program *prog = fh_new_program();
     struct fh_ast *ast = prog ? fh_new_ast(&prog->src_file_names) : NULL;

@@ -54,6 +54,10 @@ Key test categories:
   location, and leak nothing. A new parser error path gets a case there; on
   Linux under ASan, LeakSanitizer catches one that leaves what it built
   behind, and a check catches one that reports an error and parses on.
+  Nesting deeper than `FH_MAX_NESTING` (200, `src/parser.c`) is an error, as
+  are includes deeper than `FH_MAX_INCLUDE_DEPTH`: the parser and the
+  compiler recurse once a level, and the cases there run at the limit with a
+  1 MB stack.
   `tests/test_parse_error_paths.fh` compiles every prefix of one program.
 - `tests/embed/test_run_pack.c` - `fh_run_pack()` and `fh_run_string()` called
   from C, as a host such as CLove calls them, and chunks compiled one after

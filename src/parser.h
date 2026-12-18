@@ -16,6 +16,8 @@ struct fh_parser {
     struct fh_ast *ast;
     struct fh_buffer tmp_buf;
     struct fh_src_loc last_loc;
+    /* how many parse_expr() and parse_stmt() calls are under way */
+    int depth;
     int has_saved_tok;
     struct fh_token saved_tok;
     /* get_token() gives a ';' at the end of the input, once, in place of the
