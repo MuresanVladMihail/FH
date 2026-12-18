@@ -113,7 +113,8 @@ not work, and an integer from `main()` exits with 0.
 ### Test
 
 ```text
-$ ./run_tests.sh                               # every tests/test_*.fh and test_*.sh
+$ ./run_tests.sh                               # every tests/test_*.fh and test_*.sh,
+                                               # and tests/embed/test_run_pack.c
 $ ./run_tests                                  # the same programs under ASan and UBSan
 $ make test-gc                                 # the focused collector suite
 $ make TARGETS=gcdebug && ./run_tests.sh       # ASan plus a GC root verifier

@@ -1,0 +1,171 @@
+/* fh_run_pack() called from C, as a host calls it. CLove runs config.fh from
+ * a pack with no function to call, then main.fh's main() from the same pack,
+ * into the same program:
+ *
+ *   ret = fh_run_pack(prog, false, pack, "config.fh", NULL, argv, argc, false);
+ *   if (ret == 0)
+ *       fh_config(prog);
+ *   ret = fh_run_pack(prog, false, pack, "main.fh", "main", argv, argc, true);
+ *
+ * Regressions pinned here:
+ *  - with no function to call, the status came from an uninitialised
+ *    struct fh_value, so `ret == 0` could be false and fh_config() skipped;
+ *  - each call opened the pack again and never closed the one before, so
+ *    every call but the last leaked a FILE.
+ *
+ * An uninitialised read is only seen where it finds what fill_stack() left.
+ * fh_run_string()'s always does. fh_run_pack()'s, in call_script_main(), does
+ * where that is inlined, as in a release build; otherwise its frame is where
+ * fh_compile_pack()'s just was, and holds whatever that left.
+ *
+ *   make test-embed          builds and runs it, with fh's own objects
+ *   tests/embed/run_pack [PACK]
+ *
+ * Prints "ok" and exits with 0 when all is well. */
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "../../src/fh.h"
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <fcntl.h>
+#include <unistd.h>
+#define CHECK_FDS 1
+#endif
+
+#define DEFAULT_PACK "tests/embed/run_pack.fhpack"
+
+/* What main.fh's main() returns; any status but 0 will do. */
+#define MAIN_STATUS 42
+#define STRINGIFY(x) #x
+#define TO_STRING(x) STRINGIFY(x)
+
+/* How many 64-bit words of stack fill_stack() fills. */
+#define DIRTY_WORDS 8192
+
+static const char *const pack_files[][2] = {
+    {"config.fh", "fn window_title() {\n"
+                  "    return \"embedded\";\n"
+                  "}\n"},
+    {"main.fh", "fn main(args) {\n"
+                "    assert(window_title() == \"embedded\", \"config.fh is not there\");\n"
+                "    assert(args[0] == \"main.fh\", \"args[0] is \" + args[0]);\n"
+                "    return " TO_STRING(MAIN_STATUS) ";\n}\n"},
+};
+
+static int failures = 0;
+
+static void check(int ok, const char *what) {
+    if (!ok) {
+        printf("FAIL: %s\n", what);
+        failures++;
+    }
+}
+
+static int write_pack(const char *path) {
+    mtar_t tar;
+    if (mtar_open(&tar, path, "w") != MTAR_ESUCCESS)
+        return -1;
+    int err = MTAR_ESUCCESS;
+    for (size_t i = 0; i < sizeof(pack_files) / sizeof(pack_files[0]) && !err; i++) {
+        const unsigned size = (unsigned)strlen(pack_files[i][1]);
+        err = mtar_write_file_header(&tar, pack_files[i][0], size);
+        if (!err)
+            err = mtar_write_data(&tar, pack_files[i][1], size);
+    }
+    if (!err)
+        err = mtar_finalize(&tar);
+    mtar_close(&tar);
+    return err ? -1 : 0;
+}
+
+/* Fills the stack below the caller with 64-bit words that read as an integer
+ * struct fh_value at any 8-byte boundary: data.i and type are both
+ * FH_VAL_INTEGER, which is not 0. An uninitialised struct fh_value in the
+ * frame of a function called next is then that integer, unless something was
+ * written there in between, and the status of a run with no function to call
+ * comes out 3 instead of 0. Called through dirty_stack, so that it is not
+ * inlined: its words would be in the caller's frame then, above the next
+ * call's. */
+static void fill_stack(void) {
+    volatile uint64_t words[DIRTY_WORDS];
+    for (int i = 0; i < DIRTY_WORDS; i++)
+        words[i] = FH_VAL_INTEGER;
+}
+
+static void (*volatile dirty_stack)(void) = fill_stack;
+
+/* The lowest free file descriptor, or -1 where there are none to count. */
+static int lowest_free_fd(void) {
+#ifdef CHECK_FDS
+    const int fd = open("/dev/null", O_RDONLY);
+    if (fd >= 0)
+        close(fd);
+    return fd;
+#else
+    return -1;
+#endif
+}
+
+static void run_pack_twice(const char *pack) {
+    struct fh_program *prog = fh_new_program();
+    check(prog != NULL, "fh_new_program()");
+    if (!prog)
+        return;
+    static char one[] = "one";
+    char *args[] = {one};
+
+    dirty_stack();
+    int ret = fh_run_pack(prog, false, pack, "config.fh", NULL, args, 1, false);
+    if (ret != 0)
+        printf("config.fh: status %d, %s\n", ret, ret < 0 ? fh_get_error(prog) : "");
+    check(ret == 0, "config.fh with no function to call returns 0");
+
+    ret = fh_run_pack(prog, false, pack, "main.fh", "main", args, 1, true);
+    if (ret != MAIN_STATUS)
+        printf("main.fh: status %d, %s\n", ret, ret < 0 ? fh_get_error(prog) : "");
+    check(ret == MAIN_STATUS, "main.fh returns main()'s status");
+
+    fh_deinit(prog);
+}
+
+/* fh_run_string() had the same uninitialised status. */
+static void run_string_without_main(void) {
+    struct fh_program *prog = fh_new_program();
+    check(prog != NULL, "fh_new_program()");
+    if (!prog)
+        return;
+    dirty_stack();
+    const int ret = fh_run_string(prog, false, "let x = 1;", NULL);
+    if (ret != 0)
+        printf("fh_run_string(): status %d, %s\n", ret, ret < 0 ? fh_get_error(prog) : "");
+    check(ret == 0, "fh_run_string() with no function to call returns 0");
+    fh_deinit(prog);
+}
+
+int main(int argc, char **argv) {
+    const char *pack = argc > 1 ? argv[1] : DEFAULT_PACK;
+    if (write_pack(pack) < 0) {
+        printf("FAIL: can't write %s\n", pack);
+        return 1;
+    }
+
+    const int fd_before = lowest_free_fd();
+    fh_init();
+    run_pack_twice(pack);
+    /* fh_deinit() closed the pack it had open; any other one is leaked */
+    check(lowest_free_fd() == fd_before, "no file descriptor left open");
+
+    fh_init();
+    run_string_without_main();
+
+    remove(pack);
+    if (failures) {
+        printf("%d check(s) failed\n", failures);
+        return 1;
+    }
+    printf("ok\n");
+    return 0;
+}

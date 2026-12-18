@@ -49,6 +49,10 @@ Key test categories:
   `run_tests.sh`, `run_tests_release.sh` and `make test-suite` run them after the
   `.fh` tests. They need a POSIX shell and `fh`, nothing else (no `tar`), so
   they run under MSYS2 on Windows too.
+- `tests/embed/test_run_pack.c` - `fh_run_pack()` and `fh_run_string()` called
+  from C, as a host such as CLove calls them. `make test-embed` links it from
+  the objects `fh` was built from (same `TARGETS`); `run_tests.sh` and
+  `make test-suite` build and run it last.
 - `tests/dynamic_libraries/` - Dynamic library integration tests
 
 ## Architecture

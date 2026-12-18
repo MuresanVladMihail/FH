@@ -323,3 +323,9 @@ build/
 /tests/net/fuzz
 /tests/net/fuzz.exe
 /tests/net/fuzz.dSYM/
+
+# Built and written by `make test-embed`
+/tests/embed/run_pack
+/tests/embed/run_pack.exe
+/tests/embed/run_pack.dSYM/
+/tests/embed/run_pack.fhpack
