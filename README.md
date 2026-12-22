@@ -79,8 +79,8 @@ This produces the `fh` interpreter binary in the repo root. See `make check`
 (valgrind), `make TARGETS=debug` and `make TARGETS=asan` for other build
 modes, and `CLAUDE.md` for the full list of build/test commands.
 
-FH needs GCC or Clang, because the VM uses computed goto. CI builds it and runs
-the tests on Linux (glibc and musl), macOS (Intel and Apple Silicon) and
+FH needs GCC or Clang, because the VM uses computed goto. Before a release,
+CI builds it and runs the tests on Linux (glibc and musl), macOS (Intel and Apple Silicon) and
 Windows (MSYS2 UCRT64, with the same `make` and `./run_tests.sh`). It also
 cross-builds `fh.exe` from Linux with `make CC=x86_64-w64-mingw32-gcc`, and
 compiles every source for iOS and the iOS Simulator; neither of those is run.
