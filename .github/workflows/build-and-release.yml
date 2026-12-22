@@ -1,10 +1,10 @@
 name: Build and Release
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+# Started by hand only (Actions > Build and Release > Run workflow, or
+# `gh workflow run build-and-release.yml --ref <branch>`): a push or a pull
+# request starts nothing. On main, a run whose FH_VERSION has no tag yet also
+# publishes the release; on any other branch it only builds and tests.
+on: workflow_dispatch
 
 permissions:
   contents: read
@@ -42,8 +42,6 @@ jobs:
   build-and-test:
     name: Build (${{ matrix.distro }})
     needs: version
-    # On main, only build when the version is new; PRs always build to validate
-    if: github.event_name == 'pull_request' || needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -120,8 +118,6 @@ jobs:
   build-macos:
     name: Build MacOS
     needs: version
-    # On main, only build when the version is new; PRs always build to validate
-    if: github.event_name == 'pull_request' || needs.version.outputs.is_new == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -254,7 +250,7 @@ jobs:
   release:
     name: Create Release
     needs: [version, build-and-test, sanitizers, build-macos, build-windows]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.is_new == 'true'
+    if: github.ref == 'refs/heads/main' && needs.version.outputs.is_new == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
