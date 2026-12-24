@@ -300,7 +300,7 @@
         "f",
         "FH core"
       ],
-      "details": "Returns the FH version string (e.g. <code>\"1.0.rc6\"</code>)."
+      "details": "Returns the FH version string (e.g. <code>\"1.0.rc7\"</code>)."
     },
     {
       "trigger": "has",
