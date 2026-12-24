@@ -61,10 +61,9 @@ scenes. A game can switch it on over the level it is running.
 Each release has prebuilt `fh` binaries on the
 [Releases page](https://github.com/MuresanVladMihail/FH/releases), for Linux
 amd64 (glibc and musl) and macOS (Intel and Apple Silicon). There is none for
-Windows yet. The current release is 1.0.rc6, a pre-release from October 2026.
-It is older than `main`, though `main` still calls itself 1.0.rc6. The release
-has no networking and no dotted names such as `json.parse`, so the example
-above needs a build from source.
+Windows yet; [build it](#build) with MSYS2. The current release is 1.0.rc7, a
+pre-release from December 2026. The first release with networking and with
+dotted names such as `json.parse`, it runs everything on this page.
 
 ### Build
 
@@ -107,8 +106,8 @@ A `.fhpack` is a tar of `.fh` files; an `include` in one of them reads the
 file from the pack too, relative to the file that has it, as on disk. `-d`
 dumps the bytecode, `-o` prints the docstrings of the script's functions, `-v`
 prints the version, and `-h` lists the options. Options go before `-p`, as
-before a file name. In 1.0.rc6, `-e` and `-p` do not work, and an integer from
-`main()` exits with 0.
+before a file name. Before 1.0.rc7, `-e` and `-p` did not work, and an integer
+from `main()` exited with 0.
 
 ### Test
 
@@ -303,8 +302,8 @@ the pattern and how to give each object its own file.
 
 Each closure keeps its own captured variables, and every round of a loop has
 its own copy of the variables declared in its body, so a closure made there
-keeps that round's values. In 1.0.rc6 neither held, with no error;
-[FH #29](https://github.com/MuresanVladMihail/FH/pull/29) fixed both on `main`.
+keeps that round's values. Before 1.0.rc7 neither held, with no error;
+[FH #29](https://github.com/MuresanVladMihail/FH/pull/29) fixed both.
 
 ### Mandelbrot Set
 

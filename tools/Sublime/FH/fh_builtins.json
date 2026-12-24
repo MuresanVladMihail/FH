@@ -237,8 +237,8 @@
       "signatures": [
         "getversion()"
       ],
-      "doc": "Returns the FH version string (e.g. `\"1.0.rc6\"`).",
-      "doc_html": "Returns the FH version string (e.g. <code>\"1.0.rc6\"</code>)."
+      "doc": "Returns the FH version string (e.g. `\"1.0.rc7\"`).",
+      "doc_html": "Returns the FH version string (e.g. <code>\"1.0.rc7\"</code>)."
     },
     "has": {
       "category": "core",

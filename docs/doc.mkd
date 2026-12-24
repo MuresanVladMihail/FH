@@ -678,7 +678,7 @@ len("hello");        # 5
 | `setproto(map, proto)` | Gives `map` a prototype consulted for keys it does not have, and returns `map`. Pass `null` to clear it. See 1.12. |
 | `getproto(map)` | The map's prototype, or `null`. |
 | `docstring(fn)` | Returns the docstring of a closure (`fn f() : "doc" {}`), or `""` if it has none. Only works on closures. |
-| `getversion()` | Returns the FH version string (e.g. `"1.0.rc6"`). |
+| `getversion()` | Returns the FH version string (e.g. `"1.0.rc7"`). |
 
 **Sorting.** `sort` is the only built-in that calls back into your script, so
 it is worth knowing what it guarantees:
